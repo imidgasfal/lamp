@@ -30,6 +30,10 @@ input[type=range]{width:100%;height:32px;accent-color:var(--acc)}
 .val{float:right;color:var(--ink)}
 #lamps{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chip{font-size:12px;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:2px 10px;color:var(--acc)}
 .small{font-size:13px;color:var(--dim)}
+.xm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.xm button{display:flex;align-items:center;gap:10px;text-align:left;padding:0 12px}
+.xm i{flex:none;width:22px;height:22px;border-radius:50%;background:var(--g);box-shadow:0 0 0 1px #fff3}
+.xm button.on i{box-shadow:0 0 0 2px #0d0f14}
 #log{font:13px/1.4 ui-monospace,monospace;color:#ffd479;background:var(--bg);border-radius:10px;padding:10px;min-height:44px;white-space:pre-wrap;max-height:120px;overflow:auto}
 select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 10px;width:100%}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -66,6 +70,17 @@ select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:
 </div>
 
 <div class="card">
+  <h2>Christmas</h2>
+  <p class="small">Scenes run from the phone, so keep Bluefy open. With two lamps, each plays its own part.</p>
+  <div class="xm" id="xmas"></div>
+  <p class="small" style="margin-top:14px">Run on the lamps (phone can sleep):</p>
+  <div class="row" style="margin-top:8px">
+    <button id="xmasRG">Red ↔ green fade</button>
+    <button id="xmasSplit">Red &amp; green breathing</button>
+  </div>
+</div>
+
+<div class="card">
   <h2>Lamp-run fade</h2>
   <p class="small">Runs inside the lamps, so it keeps going with your phone locked or Bluefy closed. All connected lamps start together.</p>
   <label>Effect</label>
@@ -74,6 +89,8 @@ select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:
     <option value="137">Smooth fade · red, green, blue</option>
     <option value="136">Jump · 7 colours</option>
     <option value="135">Jump · red, green, blue</option>
+    <option value="146">Christmas · red ↔ green fade</option>
+    <option value="-1">Christmas · one lamp red, one green, breathing</option>
   </select>
   <label>Lamp speed <span class="val" id="fxSpdV"></span></label>
   <input type="range" id="fxSpd" min="0" max="100">
@@ -98,7 +115,7 @@ select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:
 const $=id=>document.getElementById(id);
 const S={h:90,s:100,v:100,on:true,mode:'wheel',spd:40,proto:'A',fx:0x8a,fxSpd:30};
 try{Object.assign(S,JSON.parse(localStorage.getItem('lamp')||'{}'))}catch(e){}
-S.mode='wheel';if(![0x8a,0x89,0x88,0x87].includes(S.fx))S.fx=0x8a;
+S.mode='wheel';if(![0x8a,0x89,0x88,0x87,0x92,-1].includes(S.fx))S.fx=0x8a;
 const save=()=>{try{localStorage.setItem('lamp',JSON.stringify(S))}catch(e){}};
 let logged=false;
 const log=m=>{const l=$('log');if(!logged){l.textContent='';logged=true}l.textContent=(m+'\n'+l.textContent).slice(0,2000)};
@@ -131,7 +148,7 @@ async function pump(l){
 const qPush=(l,t,b)=>{l.q=l.q.filter(x=>x.t!==t);l.q.push({t,b});pump(l)};
 const send=(b,t='c')=>{for(const l of L)qPush(l,t,b)};
 function sendColor(){
-  if(!S.on||S.mode==='auto')return;
+  if(!S.on||S.mode==='auto'||S.mode==='scene')return;
   const[r,g,b]=hsv(S.h,S.s,S.v);
   send(P[S.proto].color(r,g,b));
 }
@@ -179,7 +196,7 @@ async function connect(all){
     showStatus();
     // bring the new lamp in line with the others
     qPush(l,'p',S.on?P[S.proto].on:P[S.proto].off);
-    if(S.mode==='auto')startAuto();else{qPush(l,'bri',P[S.proto].bri(100));setTimeout(sendColor,150)}
+    if(S.mode==='auto')startAuto();else if(S.mode==='scene'){qPush(l,'bri',P[S.proto].bri(100))}else{qPush(l,'bri',P[S.proto].bri(100));setTimeout(sendColor,150)}
   }catch(e){
     const msg=(e&&(e.name||'Error'))+': '+(e&&e.message||String(e)||'no details');
     log(msg);showStatus();if(!L.length)$('status').textContent='Not connected — '+msg;
@@ -242,10 +259,47 @@ $('power').onclick=()=>{S.on=!S.on;send(S.on?P[S.proto].on:P[S.proto].off,'p');i
 
 /* ---------- slow flow ---------- */
 let timer=null,last=0,lock=null;
+/* ---------- Christmas scenes (run from the phone, one colour per lamp) ---------- */
+const wave=x=>(1-Math.cos(2*Math.PI*x))/2;                // 0→1→0, smooth
+const mix=(a,b,k)=>a.map((v,j)=>v+(b[j]-v)*k);
+const RED=[255,0,0],GREEN=[0,210,20],WHITE=[255,255,255],GOLD=[255,140,0],WARM=[255,150,50],ICE=[70,140,255];
+const FL=[];                                               // per-lamp flicker state
+const SCN={
+  candy:  {name:'Candy cane',  pal:[RED,WHITE],  f:(t,i)=>mix(RED,WHITE,wave(t/8+i/2))},
+  tree:   {name:'Tree',        pal:[RED,GREEN],  f:(t,i)=>mix(RED,GREEN,wave(t/12+i/2))},
+  garland:{name:'Garland',     pal:[RED,GREEN,GOLD,WHITE], f:(t,i)=>{
+            const p=[RED,GREEN,GOLD,WHITE],step=4,x=t/step+i,n=Math.floor(x),k=Math.max(0,(x-n-0.6)/0.4);
+            return mix(p[n%4],p[(n+1)%4],k*k*(3-2*k))}},
+  fire:   {name:'Fireplace',   pal:[[255,60,0],GOLD], f:(t,i)=>{
+            const s=FL[i]||(FL[i]={v:.8,g:.8});
+            if(Math.random()<.18)s.g=.45+Math.random()*.55; s.v+=(s.g-s.v)*.35;
+            return mix([255,55,0],[255,120,10],s.v).map(c=>c*(.55+.45*s.v))}},
+  twinkle:{name:'Warm twinkle',pal:[WARM,GOLD],   f:(t,i)=>{
+            const s=FL[i]||(FL[i]={v:1,g:1});
+            if(s.g===1&&Math.random()<.02)s.g=.25; if(s.v<.3)s.g=1; s.v+=(s.g-s.v)*.25;
+            return WARM.map(c=>c*s.v)}},
+  snow:   {name:'Snowy night', pal:[ICE,WHITE],  f:(t,i)=>mix(ICE,WHITE,wave(t/20+i/3))},
+};
+$('xmas').innerHTML=Object.entries(SCN).map(([k,v])=>`<button data-s="${k}" style="--g:linear-gradient(90deg,${v.pal.map(c=>`rgb(${c})`).join(',')})"><i></i>${v.name}</button>`).join('');
+$('xmas').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.scene=b.dataset.s;setMode('scene');save()};
+$('xmasRG').onclick=()=>{S.fx=0x92;sync();setMode('auto');startAuto();save()};
+$('xmasSplit').onclick=()=>{S.fx=-1;sync();setMode('auto');startAuto();save()};
+function sceneTick(){
+  const sc=SCN[S.scene];if(!sc||!S.on)return;
+  const t=(performance.now()-t0)/1000,n=Math.max(L.length,1);
+  for(let i=0;i<n;i++){
+    const[r,g,b]=sc.f(t,i).map(c=>Math.round(Math.max(0,Math.min(255,c*S.v/100))));
+    if(i===0){$('core').style.background=`rgb(${r},${g},${b})`;$('core').textContent=sc.name}
+    if(L[i])qPush(L[i],'c',P[S.proto].color(r,g,b));
+  }
+}
+let t0=performance.now();
 function startAuto(){
   if(!S.on)return;
   // one burst to every lamp at the same moment: brightness, speed, then the effect itself
-  send(P[S.proto].bri(S.v),'bri');send(P[S.proto].spd(S.fxSpd),'spd');send(P[S.proto].fx(S.fx),'fx');
+  send(P[S.proto].bri(S.v),'bri');send(P[S.proto].spd(S.fxSpd),'spd');
+  if(S.fx===-1)L.forEach((l,i)=>qPush(l,'fx',P[S.proto].fx(i%2?0x8c:0x8b))); // red breathing / green breathing
+  else send(P[S.proto].fx(S.fx),'fx');
   log('lamp-run fade started on '+L.length+' lamp'+(L.length===1?'':'s'));
 }
 function setMode(m){
@@ -254,6 +308,9 @@ function setMode(m){
   $('autoGo').classList.toggle('on',m==='auto');$('autoGo').textContent=m==='auto'?'Running on lamps · tap to resync':'Start lamp-run fade';
   clearInterval(timer);timer=null;
   if(was==='auto'&&m!=='auto')send(P[S.proto].bri(100),'bri'); // hand brightness back to the colour values
+  [...$('xmas').children].forEach(b=>b.classList.toggle('on',m==='scene'&&b.dataset.s===S.scene));
+  if(m==='scene'){t0=performance.now();FL.length=0;timer=setInterval(sceneTick,120);sceneTick();
+    try{navigator.wakeLock?.request('screen').then(l=>lock=l).catch(()=>{})}catch(e){}return}
   if(m==='flow'){
     last=performance.now();
     timer=setInterval(()=>{
@@ -266,7 +323,7 @@ function setMode(m){
 $('modeWheel').onclick=()=>{setMode('wheel');sendColor()};
 $('modeFlow').onclick=()=>setMode('flow');
 $('autoGo').onclick=()=>{setMode('auto');startAuto();save()};
-$('fx').onchange=e=>{S.fx=+e.target.value;save();if(S.mode==='auto')send(P[S.proto].fx(S.fx),'fx')};
+$('fx').onchange=e=>{S.fx=+e.target.value;save();if(S.mode==='auto')startAuto()};
 $('fxSpd').oninput=e=>{S.fxSpd=+e.target.value;$('fxSpdV').textContent=S.fxSpd;save();if(S.mode==='auto')send(P[S.proto].spd(S.fxSpd),'spd')};
 setInterval(save,5000);
 

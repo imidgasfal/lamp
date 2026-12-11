@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lamp control</title>
+<meta name="theme-color" content="#0d0f14">
+<style>
+:root{--bg:#0d0f14;--card:#171a22;--ink:#eef0f5;--dim:#8a90a0;--acc:#7cf6c8;--line:#252a35}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,system-ui,sans-serif;padding:max(16px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));max-width:480px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+h1{font-size:20px;font-weight:700}
+#status{font-size:13px;color:var(--dim)}
+button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 16px;cursor:pointer}
+button.on{background:var(--acc);color:#0d0f14;border-color:var(--acc);font-weight:600}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:12px}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+.wheel{position:relative;width:100%;aspect-ratio:1;max-width:340px;margin:0 auto;touch-action:none}
+.wheel canvas{width:100%;height:100%;display:block}
+#dot{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #0006,0 2px 8px #0008;pointer-events:none}
+#core{position:absolute;inset:32%;border-radius:50%;display:grid;place-items:center;font-size:13px;color:#0009;font-weight:600}
+label{display:block;font-size:13px;color:var(--dim);margin:12px 0 4px}
+input[type=range]{width:100%;height:32px;accent-color:var(--acc)}
+.sw{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:12px}
+.sw button{padding:0;min-height:40px;border-radius:10px;border:0}
+.val{float:right;color:var(--ink)}
+.small{font-size:13px;color:var(--dim)}
+#log{font:12px/1.4 ui-monospace,monospace;color:var(--dim);white-space:pre-wrap;max-height:120px;overflow:auto}
+select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 10px;width:100%}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Lamp</h1><div id="status">Not connected</div></div>
+  <button id="connect">Connect</button>
+</header>
+
+<div class="card">
+  <div class="row" style="margin-bottom:12px">
+    <button id="power">Power</button>
+    <button id="modeWheel" class="on">Wheel</button>
+    <button id="modeFlow">Slow flow</button>
+  </div>
+  <div class="wheel" id="wheel">
+    <canvas id="cv"></canvas>
+    <div id="core">RGB</div>
+    <div id="dot"></div>
+  </div>
+  <div class="sw" id="sw"></div>
+</div>
+
+<div class="card">
+  <label>Saturation <span class="val" id="satV"></span></label>
+  <input type="range" id="sat" min="0" max="100">
+  <label>Brightness <span class="val" id="briV"></span></label>
+  <input type="range" id="bri" min="1" max="100">
+  <label>Full loop of the wheel takes <span class="val" id="spdV"></span></label>
+  <input type="range" id="spd" min="0" max="100">
+  <p class="small" style="margin-top:8px">Slow flow: one solid colour across the whole strip, drifting round the wheel.</p>
+</div>
+
+<div class="card">
+  <label style="margin-top:0">Protocol variant</label>
+  <select id="proto">
+    <option value="A">A — 7E 00 05 03 … (most ELK-BLEDOM)</option>
+    <option value="B">B — 7E 07 05 03 … 10 EF (newer firmware)</option>
+  </select>
+  <p class="small" style="margin-top:8px">If colours don't change after connecting, switch to B. Close the duoCo app fully first: the controller takes one connection at a time.</p>
+  <div id="log" style="margin-top:10px"></div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const S={h:90,s:100,v:100,on:true,mode:'wheel',spd:40,proto:'A'};
+try{Object.assign(S,JSON.parse(localStorage.getItem('lamp')||'{}'))}catch(e){}
+S.mode='wheel';
+const save=()=>{try{localStorage.setItem('lamp',JSON.stringify(S))}catch(e){}};
+const log=m=>{const l=$('log');l.textContent=(m+'\n'+l.textContent).slice(0,1500)};
+
+/* ---------- colour maths ---------- */
+function hsv(h,s,v){s/=100;v/=100;const f=n=>{const k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(0,Math.min(k,4-k,1))))};return[f(5),f(3),f(1)]}
+
+/* ---------- BLE ---------- */
+let dev=null,ch=null,busy=false,pending=null;
+const hex=a=>a.map(b=>b.toString(16).padStart(2,'0')).join(' ').toUpperCase();
+const P={
+  A:{color:(r,g,b)=>[0x7e,0,5,3,r,g,b,0,0xef],on:[0x7e,0,4,0xf0,0,1,0xff,0,0xef],off:[0x7e,0,4,0,0,0,0xff,0,0xef]},
+  B:{color:(r,g,b)=>[0x7e,7,5,3,r,g,b,0x10,0xef],on:[0x7e,4,4,0xf0,0,1,0xff,0,0xef],off:[0x7e,4,4,0,0,0,0xff,0,0xef]}
+};
+async function pump(){
+  if(busy||!ch||!pending)return;
+  busy=true;const bytes=pending;pending=null;
+  try{
+    const d=new Uint8Array(bytes);
+    if(ch.properties.writeWithoutResponse&&ch.writeValueWithoutResponse)await ch.writeValueWithoutResponse(d);
+    else await ch.writeValue(d);
+  }catch(e){log('write failed: '+e.message)}
+  setTimeout(()=>{busy=false;pump()},40);
+}
+const send=b=>{pending=b;pump()};
+function sendColor(){
+  if(!S.on)return;
+  const[r,g,b]=hsv(S.h,S.s,S.v);
+  send(P[S.proto].color(r,g,b));
+}
+async function connect(){
+  if(!navigator.bluetooth){$('status').textContent='No Web Bluetooth here — open this page in Bluefy';return}
+  try{
+    $('status').textContent='Pick your lamp…';
+    dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[0xfff0,0xffe0,0xffd5]});
+    dev.addEventListener('gattserverdisconnected',()=>{ch=null;$('status').textContent='Disconnected';$('connect').textContent='Connect';$('connect').classList.remove('on')});
+    $('status').textContent='Connecting…';
+    const srv=await dev.gatt.connect();
+    const tries=[[0xfff0,0xfff3],[0xffe0,0xffe1],[0xffd5,0xffd9]];
+    for(const[s,c]of tries){
+      try{ch=await(await srv.getPrimaryService(s)).getCharacteristic(c);log('using service '+s.toString(16)+' / char '+c.toString(16));break}catch(e){}
+    }
+    if(!ch)throw new Error('no known write characteristic');
+    $('status').textContent='Connected: '+(dev.name||'lamp');
+    $('connect').textContent='Connected';$('connect').classList.add('on');
+    send(P[S.proto].on);setTimeout(sendColor,120);
+  }catch(e){$('status').textContent='Not connected';log(e.message)}
+}
+$('connect').onclick=connect;
+
+/* ---------- wheel ---------- */
+const cv=$('cv'),ctx=cv.getContext('2d'),wh=$('wheel');
+function drawWheel(){
+  const W=wh.clientWidth,dpr=devicePixelRatio||1;cv.width=cv.height=W*dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const c=W/2,R=W/2-4,r=W*0.32;
+  for(let a=0;a<360;a+=1){
+    ctx.beginPath();ctx.moveTo(c,c);
+    ctx.arc(c,c,R,(a-90.6)*Math.PI/180,(a-89)*Math.PI/180);
+    ctx.closePath();const[rr,gg,bb]=hsv(a,100,100);ctx.fillStyle=`rgb(${rr},${gg},${bb})`;ctx.fill();
+  }
+  ctx.globalCompositeOperation='destination-out';ctx.beginPath();ctx.arc(c,c,r,0,7);ctx.fill();
+  ctx.globalCompositeOperation='source-over';
+  place();
+}
+function place(){
+  const W=wh.clientWidth,c=W/2,rad=(W/2-4+W*0.32)/2,a=(S.h-90)*Math.PI/180;
+  const d=$('dot');d.style.left=c+rad*Math.cos(a)+'px';d.style.top=c+rad*Math.sin(a)+'px';
+  const[r,g,b]=hsv(S.h,S.s,S.v);
+  $('core').style.background=`rgb(${r},${g},${b})`;$('core').textContent=`${r} ${g} ${b}`;
+  $('core').style.color=(r*.3+g*.59+b*.11)>140?'#0009':'#fffa';
+  d.style.background=`rgb(${hsv(S.h,100,100)})`;
+}
+function pick(e){
+  const b=wh.getBoundingClientRect(),x=e.clientX-b.left-b.width/2,y=e.clientY-b.top-b.height/2;
+  S.h=(Math.atan2(y,x)*180/Math.PI+90+360)%360;setMode('wheel');place();sendColor();
+}
+let drag=false;
+wh.addEventListener('pointerdown',e=>{drag=true;wh.setPointerCapture(e.pointerId);pick(e)});
+wh.addEventListener('pointermove',e=>{if(drag)pick(e)});
+wh.addEventListener('pointerup',()=>{drag=false;save()});
+const ro=new ResizeObserver(drawWheel);ro.observe(wh);
+
+/* ---------- swatches ---------- */
+const sw=[[60,100],[30,100],[210,55],[355,85],[0,0],[120,100],[180,55],[240,100]].slice(0,6);
+$('sw').innerHTML=sw.map(([h,s],i)=>`<button data-i="${i}" aria-label="preset ${i+1}" style="background:rgb(${hsv(h,s,100)})"></button>`).join('');
+$('sw').onclick=e=>{const i=e.target.dataset.i;if(i==null)return;[S.h,S.s]=sw[i];setMode('wheel');sync();sendColor();save()};
+
+/* ---------- sliders ---------- */
+const loopSec=()=>Math.round(10*Math.pow(60,S.spd/100)); // 10 s … 10 min
+const fmt=s=>s<60?s+' s':Math.floor(s/60)+' min'+(s%60?' '+s%60+' s':'');
+function sync(){
+  $('sat').value=S.s;$('bri').value=S.v;$('spd').value=S.spd;$('proto').value=S.proto;
+  $('satV').textContent=S.s+'%';$('briV').textContent=S.v+'%';$('spdV').textContent=fmt(loopSec());
+  $('power').classList.toggle('on',S.on);place();
+}
+$('sat').oninput=e=>{S.s=+e.target.value;sync();sendColor();save()};
+$('bri').oninput=e=>{S.v=+e.target.value;sync();sendColor();save()};
+$('spd').oninput=e=>{S.spd=+e.target.value;sync();save()};
+$('proto').onchange=e=>{S.proto=e.target.value;save();send(P[S.proto].on);setTimeout(sendColor,120)};
+$('power').onclick=()=>{S.on=!S.on;send(S.on?P[S.proto].on:P[S.proto].off);if(S.on)setTimeout(sendColor,120);sync();save()};
+
+/* ---------- slow flow ---------- */
+let timer=null,last=0,lock=null;
+function setMode(m){
+  S.mode=m;$('modeWheel').classList.toggle('on',m==='wheel');$('modeFlow').classList.toggle('on',m==='flow');
+  clearInterval(timer);timer=null;
+  if(m==='flow'){
+    last=performance.now();
+    timer=setInterval(()=>{
+      const t=performance.now(),dt=(t-last)/1000;last=t;
+      S.h=(S.h+360*dt/loopSec())%360;place();sendColor();
+    },120);
+    try{navigator.wakeLock?.request('screen').then(l=>lock=l).catch(()=>{})}catch(e){}
+  }else{try{lock?.release();lock=null}catch(e){}}
+}
+$('modeWheel').onclick=()=>setMode('wheel');
+$('modeFlow').onclick=()=>setMode('flow');
+setInterval(save,5000);
+
+sync();
+if(!navigator.bluetooth)$('status').textContent='Open this page in Bluefy to connect';
+}
+</script>
+</body>
+</html>

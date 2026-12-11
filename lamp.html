@@ -74,6 +74,11 @@ header .row{gap:6px}header .row>button{flex:none;padding:0 11px;min-width:44px}
   <div class="sw" id="sw"></div>
   <label>Saturation <span class="val" id="satV"></span></label>
   <input type="range" id="sat" min="0" max="100">
+  <h2 style="margin-top:18px">Slow gradient</h2>
+  <p class="small">The whole lamp drifts round the colour wheel. Driven by the phone, so keep Bluefy open.</p>
+  <button id="gradGo" style="width:100%;margin-top:10px">Start slow gradient</button>
+  <label>One full loop takes <span class="val" id="loopV"></span></label>
+  <input type="range" id="loop" min="0" max="100">
 </section>
 
 <!-- ============ EFFECTS (run on the lamps) ============ -->
@@ -123,12 +128,36 @@ header .row{gap:6px}header .row>button{flex:none;padding:0 11px;min-width:44px}
 .live button{display:flex;align-items:center;gap:10px;text-align:left;padding:0 12px;white-space:normal;line-height:1.2}
 .live i{flex:none;width:22px;height:22px;border-radius:50%;background:var(--g);box-shadow:0 0 0 1px #fff3}
 </style>
-<section id="p-live" class="card" hidden>
-  <p class="small" style="margin-bottom:12px">Animated by the phone, one colour per lamp at a time. Keep Bluefy open: they stop when you leave the app.</p>
-  <div class="grid live" id="live"></div>
-  <label>Rainbow loop takes <span class="val" id="loopV"></span></label>
-  <input type="range" id="loop" min="0" max="100">
+<section id="p-seq" class="card" hidden>
+  <h2>Your colour sequence</h2>
+  <p class="small">Pick up to 8 colours in order. Tap a square to change its colour, arrows to move it. Each lamp shows one colour at a time and walks through your list.</p>
+  <div class="seq" id="seq"></div>
+  <div id="seqPrev" aria-hidden="true"></div>
+  <label>Hold each colour <span class="val" id="holdV"></span></label>
+  <input type="range" id="hold" min="0" max="60">
+  <label>Fade to the next <span class="val" id="fadeV"></span></label>
+  <input type="range" id="fade" min="0" max="30">
+  <label style="display:flex;align-items:center;gap:10px;color:var(--ink);font-size:15px;margin-top:10px"><input type="checkbox" id="seqOff" style="width:20px;height:20px;accent-color:var(--acc)"> Second lamp is one colour ahead</label>
+  <button id="seqGo" style="width:100%;margin-top:12px">Play my sequence</button>
 </section>
+
+<section id="p-live" class="card" hidden>
+  <h2>Ready-made</h2>
+  <p class="small" style="margin-bottom:12px">Like your sequence, these are animated by the phone: keep Bluefy open.</p>
+  <div class="grid live" id="live"></div>
+</section>
+
+<style>
+.seq{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
+.sq{display:flex;flex-direction:column;align-items:center;gap:4px}
+.sq .n{font-size:12px;color:var(--dim)}
+.sq input[type=color]{width:52px;height:52px;border:2px solid var(--line);border-radius:14px;padding:0;background:none;cursor:pointer}
+.sq input[type=color]::-webkit-color-swatch-wrapper{padding:0}.sq input[type=color]::-webkit-color-swatch{border:0;border-radius:11px}
+.sq .ctl{display:flex;gap:2px}.sq .ctl button{min-height:30px;padding:0 7px;font-size:13px;border-radius:8px}
+.addc{width:52px;height:52px;border-radius:14px;font-size:24px;padding:0}
+#seqPrev{height:16px;border-radius:8px;margin:14px 0 4px}
+</style>
+
 
 <!-- ============ MORE ============ -->
 <style>
@@ -291,6 +320,7 @@ const STY={
   run:   {n:'Running',  cols:'7RGBYCPW', id:c=>c==='7'?103:89+2*K.indexOf(c), back:1, pal:c=>['k',c,'k','k',c,'k']},
   open:  {n:'Open/close',cols:'7RGBYCPW',id:c=>c==='7'?57:63+2*K.indexOf(c), back:1, pal:c=>['k',c,c,c,c,'k'],dirs:['Close in','Open out']},
   marq:  {n:'Marquee',  cols:'RGBYCPW', id:c=>205+K.indexOf(c), back:0, pal:c=>[c,'k',c,'k',c,'k']},
+  grad:  {n:'Gradual', pairs:[['7','7',199],['R','Y',200],['R','P',201],['G','C',202],['G','Y',203],['B','P',204]], back:0},
   water: {n:'Water',    cols:'7W', id:c=>c==='7'?39:55, back:1, pal:c=>[c,c,'k',c,c,'k']},
 };
 const rgbOf=c=>c==='k'?'#111':c==='7'?null:`rgb(${CC[c]})`;
@@ -298,7 +328,8 @@ const palCss=p=>{const rb='#f00,#fa0,#ff0,#0f0,#0cf,#00f,#a0f';return p.some(c=>
 const dotCss=c=>c==='7'?'conic-gradient(#f00,#ff0,#0f0,#0cf,#00f,#f0f,#f00)':rgbOf(c);
 function builderSpec(b=S.b){
   const st=STY[b.style];
-  if(b.style==='dots'){const p=st.pairs.find(x=>x[0]+x[1]===b.c)||st.pairs[0];
+  if(st.pairs){const p=st.pairs.find(x=>x[0]+x[1]===b.c)||st.pairs[0];
+    if(b.style==='grad')return{id:p[2],back:0,name:p[0]==='7'?'Whole lamp fades through 7 colours':`Whole lamp fades ${CN[p[0]].toLowerCase()} ↔ ${CN[p[1]].toLowerCase()}`,pal:p[0]==='7'?['7']:[p[0],p[1]]};
     return{id:p[2],back:1,name:`${CN[p[0]]} dots on ${CN[p[1]].toLowerCase()}`,pal:[p[1],p[1],p[0],p[1],p[1],p[0]]}}
   if(!st.cols.includes(b.c))b.c=st.cols[0];
   const lk=b.look||'wc';
@@ -307,10 +338,10 @@ function builderSpec(b=S.b){
 function drawBuilder(){
   const b=S.b,st=STY[b.style];
   $('bStyle').innerHTML=Object.entries(STY).map(([k,v])=>`<button data-k="${k}" class="${k===b.style?'on':''}">${v.n}</button>`).join('');
-  if(b.style==='dots'){
-    if(!st.pairs.some(p=>p[0]+p[1]===b.c))b.c='RW';
-    $('bColLabel').textContent='Dot on background';
-    $('bCol').innerHTML=st.pairs.map(p=>`<button data-c="${p[0]+p[1]}" class="${p[0]+p[1]===b.c?'on':''}"><span class="cdot" style="background:${dotCss(p[0])}"></span><span class="cdot" style="background:${dotCss(p[1])}"></span></button>`).join('');
+  if(st.pairs){
+    if(!st.pairs.some(p=>p[0]+p[1]===b.c))b.c=st.pairs[0][0]+st.pairs[0][1];
+    $('bColLabel').textContent=b.style==='dots'?'Dot on background':'Colours';
+    $('bCol').innerHTML=st.pairs.map(p=>`<button data-c="${p[0]+p[1]}" class="${p[0]+p[1]===b.c?'on':''}"><span class="cdot" style="background:${dotCss(p[0])}"></span>${p[0]===p[1]?'Rainbow':`<span class="cdot" style="background:${dotCss(p[1])}"></span>`}</button>`).join('');
   }else{
     if(!st.cols.includes(b.c))b.c=st.cols[0];
     $('bColLabel').textContent='Colour';
@@ -323,7 +354,7 @@ function drawBuilder(){
   $('bDir').innerHTML=dn.map((n,i)=>`<button data-d="${i}" class="${i===b.dir?'on':''}">${i?'↓':'↑'} ${n}</button>`).join('');
   const sp=builderSpec();
   $('bPrev').style.background=palCss(sp.pal);$('bPrev').style.backgroundSize='200% 100%';
-  $('bPrev').className='strip'+(b.dir?' rev':'')+(b.style==='marq'?' still':'');
+  $('bPrev').className='strip'+(b.dir?' rev':'')+(b.style==='marq'||b.style==='grad'?' still':'');
   $('bName').textContent=sp.name;
 }
 function playMode(id,back,dir,rec=true){
@@ -384,7 +415,7 @@ const RED=[255,0,0],GRN=[0,210,20],WHT=[255,255,255],GOLD=[255,140,0],WARM=[255,
 const FL=[];
 const loopSec=()=>Math.round(10*Math.pow(60,S.loop/100));
 const LIVE={
-  rainbow:{n:'Rainbow',pal:['#f00','#ff0','#0f0','#0cf','#00f','#f0f'],f:(t,i)=>hsv((t/loopSec()*360+i*40)%360,100,100)},
+  rainbow:{n:'Slow rainbow',pal:['#f00','#ff0','#0f0','#0cf','#00f','#f0f'],f:(t,i)=>{const h=(t/loopSec()*360)%360;if(i===0){S.h=h;place()}return hsv(h,S.s,100)}},
   candy:  {n:'Candy cane',pal:[RED,WHT],f:(t,i)=>mix(RED,WHT,wave(t/8+i/2))},
   tree:   {n:'Tree',pal:[RED,GRN],f:(t,i)=>mix(RED,GRN,wave(t/12+i/2))},
   garland:{n:'Garland',pal:[RED,GRN,GOLD,WHT],f:(t,i)=>{const p=[RED,GRN,GOLD,WHT],x=t/4+i,n=Math.floor(x),k=Math.max(0,(x-n-.6)/.4);return mix(p[n%4],p[(n+1)%4],k*k*(3-2*k))}},
@@ -396,21 +427,53 @@ const cssC=c=>typeof c==='string'?c:`rgb(${c})`;
 $('live').innerHTML=Object.entries(LIVE).map(([k,v])=>`<button data-l="${k}" style="--g:linear-gradient(90deg,${v.pal.map(cssC).join(',')})"><i></i>${v.n}</button>`).join('');
 let timer=null,t0=0,lock=null,liveKey=null;
 function stopLive(){clearInterval(timer);timer=null;liveKey=null;
-  [...$('live').children].forEach(b=>b.classList.remove('on'));try{lock&&lock.release();lock=null}catch(e){}}
+  [...$('live').children].forEach(b=>b.classList.remove('on'));liveButtons();try{lock&&lock.release();lock=null}catch(e){}}
+function liveButtons(){
+  $('gradGo').classList.toggle('on',liveKey==='rainbow');$('gradGo').textContent=liveKey==='rainbow'?'Slow gradient running · tap to stop':'Start slow gradient';
+  $('seqGo').classList.toggle('on',liveKey==='seq');$('seqGo').textContent=liveKey==='seq'?'Playing · tap to stop':'Play my sequence';
+}
 function startLive(k){
   stopLive();liveKey=k;look={type:'live'};t0=performance.now();FL.length=0;
-  [...$('live').children].forEach(b=>b.classList.toggle('on',b.dataset.l===k));
+  [...$('live').children].forEach(b=>b.classList.toggle('on',b.dataset.l===k));liveButtons();
   const tick=()=>{if(!S.on)return;const t=(performance.now()-t0)/1000;
     L.forEach((l,i)=>{const[r,g,b]=LIVE[k].f(t,i).map(c=>Math.round(Math.max(0,Math.min(255,c))));qPush(l,'c',fr().rgb(r,g,b))})};
   timer=setInterval(tick,120);tick();
   try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(x=>lock=x).catch(()=>{})}catch(e){}
 }
 $('live').onclick=e=>{const b=e.target.closest('[data-l]');if(b)startLive(b.dataset.l)};
+$('gradGo').onclick=()=>{if(liveKey==='rainbow'){stopLive();setColor()}else startLive('rainbow')};
+
+/* custom sequence: the user's own colours, walked in order */
+const hex2rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+if(!Array.isArray(S.seq)||!S.seq.length)S.seq=['#ff0000','#ffffff','#ff0000','#00c832'];
+if(S.hold==null)S.hold=4;if(S.fade==null)S.fade=2;if(S.seqOff==null)S.seqOff=true;
+LIVE.seq={n:'My sequence',pal:[],f:(t,i)=>{
+  const c=S.seq.map(hex2rgb),n=c.length,step=Math.max(.3,S.hold+S.fade),x=t/step+(S.seqOff?i:0),k=Math.floor(x),p=(x-k)*step;
+  if(n===1||p<S.hold)return c[k%n];const u=Math.min(1,(p-S.hold)/Math.max(.01,S.fade));return mix(c[k%n],c[(k+1)%n],u*u*(3-2*u))}};
+function drawSeq(){
+  $('seq').innerHTML=S.seq.map((h,i)=>`<div class="sq"><span class="n">${i+1}</span><input type="color" value="${esc(h)}" data-i="${i}" aria-label="Colour ${i+1}">
+    <div class="ctl"><button data-mv="-1" data-i="${i}" aria-label="Move left">‹</button><button data-del="${i}" aria-label="Remove">✕</button><button data-mv="1" data-i="${i}" aria-label="Move right">›</button></div></div>`).join('')
+    +(S.seq.length<8?'<button class="addc" id="seqAdd" aria-label="Add colour">+</button>':'');
+  $('seqPrev').style.background=`linear-gradient(90deg,${[...S.seq,S.seq[0]].join(',')})`;
+  $('holdV').textContent=S.hold+' s';$('fadeV').textContent=S.fade+' s';
+}
+$('seq').addEventListener('input',e=>{const i=e.target.dataset.i;if(e.target.type!=='color')return;S.seq[+i]=e.target.value;
+  $('seqPrev').style.background=`linear-gradient(90deg,${[...S.seq,S.seq[0]].join(',')})`;save()});
+$('seq').onclick=e=>{
+  const t=e.target;
+  if(t.id==='seqAdd'){S.seq.push(S.seq[S.seq.length-1]||'#ffffff');drawSeq();save();return}
+  if(t.dataset.del!=null){if(S.seq.length>1)S.seq.splice(+t.dataset.del,1);drawSeq();save();return}
+  if(t.dataset.mv!=null){const i=+t.dataset.i,j=i+ +t.dataset.mv;if(j<0||j>=S.seq.length)return;[S.seq[i],S.seq[j]]=[S.seq[j],S.seq[i]];drawSeq();save()}
+};
+$('hold').oninput=e=>{S.hold=+e.target.value;$('holdV').textContent=S.hold+' s';save()};
+$('fade').oninput=e=>{S.fade=+e.target.value;$('fadeV').textContent=S.fade+' s';save()};
+$('seqOff').onchange=e=>{S.seqOff=e.target.checked;save()};
+$('seqGo').onclick=()=>{if(liveKey==='seq'){stopLive();setColor()}else startLive('seq')};
 $('loop').oninput=e=>{S.loop=+e.target.value;$('loopV').textContent=fmt(loopSec());save()};
 const fmt=s=>s<60?s+' s':Math.floor(s/60)+' min'+(s%60?' '+s%60+' s':'');
 
 /* ---------- tabs & settings ---------- */
-function showTab(t){S.tab=t;['color','fx','live','more'].forEach(k=>$('p-'+k).hidden=k!==t);
+function showTab(t){S.tab=t;['color','fx','live','more'].forEach(k=>$('p-'+k).hidden=k!==t);$('p-seq').hidden=t!=='live';
   [...$('tabs').children].forEach(b=>b.classList.toggle('on',b.dataset.t===t));if(t==='color')drawWheel();save()}
 $('tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(b)showTab(b.dataset.t)};
 $('kind').onchange=e=>{S.kind=e.target.value;save();replay()};
@@ -419,7 +482,8 @@ $('kind').onchange=e=>{S.kind=e.target.value;save();replay()};
 $('bri').value=S.v;$('briV').textContent=S.v+'%';$('sat').value=S.s;$('satV').textContent=S.s+'%';
 $('spd').value=S.spd;$('spdV').textContent=S.spd;$('loop').value=S.loop;$('loopV').textContent=fmt(loopSec());
 $('mirror').checked=S.mirror;$('kind').value=S.kind;$('power').classList.toggle('on',S.on);
-drawBuilder();drawPresets();showTab(S.tab||'color');
+$('hold').value=S.hold;$('fade').value=S.fade;$('seqOff').checked=S.seqOff;
+drawBuilder();drawPresets();drawSeq();liveButtons();showTab(S.tab||'color');
 if(!navigator.bluetooth)$('status').textContent='Open this page in Bluefy to connect';else reconnectSaved();
 }
 </script>

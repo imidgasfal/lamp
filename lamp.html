@@ -6,397 +6,421 @@
 <title>Lamp control</title>
 <meta name="theme-color" content="#0d0f14">
 <style>
+/* VOICE: a calm remote control. IDEA: the lamp pole itself. PICTURE: wheel / strip previews.
+   COLOUR: near-black, mint accent. TYPE: system UI. LAYOUT: header, tabs, one panel at a time. */
 :root{--bg:#0d0f14;--card:#171a22;--ink:#eef0f5;--dim:#8a90a0;--acc:#7cf6c8;--line:#252a35}
-*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
-body{background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,system-ui,sans-serif;padding:max(16px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));max-width:480px;margin:0 auto}
-header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,system-ui,sans-serif;padding:max(14px,env(safe-area-inset-top)) 14px max(24px,env(safe-area-inset-bottom));max-width:480px;margin:0 auto}
 h1{font-size:20px;font-weight:700}
-header button{white-space:nowrap}
-h2{font-size:17px;font-weight:650;margin-bottom:4px}
-#status{font-size:13px;color:var(--dim)}
-button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 16px;cursor:pointer}
+h2{font-size:15px;font-weight:650;margin:16px 0 8px}
+h2:first-child{margin-top:0}
+button,select,input:not([type]){font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 14px}
+button{cursor:pointer;white-space:nowrap}
 button.on{background:var(--acc);color:#0d0f14;border-color:var(--acc);font-weight:600}
-button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+select,input:not([type]){width:100%;background:var(--bg);font-size:16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:12px}
-.row{display:flex;gap:8px;align-items:center}
-.row>*{flex:1}
-.wheel{position:relative;width:100%;aspect-ratio:1;max-width:340px;margin:0 auto;touch-action:none}
-.wheel canvas{width:100%;height:100%;display:block}
-#dot{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #0006,0 2px 8px #0008;pointer-events:none}
-#core{position:absolute;inset:32%;border-radius:50%;display:grid;place-items:center;font-size:13px;color:#0009;font-weight:600}
-label{display:block;font-size:13px;color:var(--dim);margin:12px 0 4px}
-input[type=range]{width:100%;height:32px;accent-color:var(--acc)}
-.sw{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:12px}
-.sw button{padding:0;min-height:40px;border-radius:10px;border:0}
-.val{float:right;color:var(--ink)}
-#lamps{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chip{font-size:12px;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:2px 10px;color:var(--acc)}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .small{font-size:13px;color:var(--dim)}
-.pnum{display:grid;place-items:center;line-height:1.1}.pnum b{font-size:28px;font-variant-numeric:tabular-nums}
-input:not([type]){font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px;width:100%}
-.fav{position:relative}.fav s{position:absolute;right:6px;top:4px;text-decoration:none;color:var(--dim);font-size:13px;padding:4px}
-.xm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
-.xm button{display:flex;align-items:center;gap:10px;text-align:left;padding:0 12px}
-.xm i{flex:none;width:22px;height:22px;border-radius:50%;background:var(--g);box-shadow:0 0 0 1px #fff3}
-.xm button.on i{box-shadow:0 0 0 2px #0d0f14}
-#log{font:13px/1.4 ui-monospace,monospace;color:#ffd479;background:var(--bg);border-radius:10px;padding:10px;min-height:44px;white-space:pre-wrap;max-height:120px;overflow:auto}
-select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 10px;width:100%}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+label{display:block;font-size:13px;color:var(--dim);margin:12px 0 4px}
+.val{float:right;color:var(--ink)}
+input[type=range]{width:100%;height:32px;accent-color:var(--acc)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
+
+<style>
+header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:10px;margin-bottom:12px}
+header .row{gap:6px}header .row>button{flex:none;padding:0 11px;min-width:44px}
+#status{font-size:13px;color:var(--dim)}
+#lamps{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{font-size:12px;border:1px solid var(--line);border-radius:99px;padding:2px 10px;color:var(--acc)}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px;margin-bottom:10px;position:sticky;top:0;z-index:2}
+.tabs button{border:0;min-height:40px;padding:0 4px;background:none;font-size:15px}
+.tabs button.on{background:var(--acc)}
+.bribar{display:flex;align-items:center;gap:10px;margin:0 2px 12px}
+.bribar span{font-size:13px;color:var(--dim);width:42px;text-align:right}
+</style>
 <header>
   <div><h1>Lamps</h1><div id="status">Not connected</div><div id="lamps"></div></div>
-  <div class="row" style="flex:none"><button id="reconnect" aria-label="Reconnect saved lamps">↻</button><button id="connect">Connect</button></div>
+  <div class="row" style="flex:none">
+    <button id="power" aria-label="Power">⏻</button>
+    <button id="reconnect" aria-label="Reconnect saved lamps">↻</button>
+    <button id="connect">Connect</button>
+  </div>
 </header>
+<nav class="tabs" id="tabs">
+  <button data-t="color" class="on">Colour</button>
+  <button data-t="fx">Effects</button>
+  <button data-t="live">Live</button>
+  <button data-t="more">More</button>
+</nav>
+<div class="bribar"><span aria-hidden="true">☀</span><input type="range" id="bri" min="1" max="100" aria-label="Brightness"><span id="briV"></span></div>
 
-<div class="card">
-  <div class="row" style="margin-bottom:12px">
-    <button id="power">Power</button>
-    <button id="modeWheel" class="on">Wheel</button>
-    <button id="modeFlow">Slow flow</button>
-  </div>
-  <div class="wheel" id="wheel">
-    <canvas id="cv"></canvas>
-    <div id="core">RGB</div>
-    <div id="dot"></div>
-  </div>
+<!-- ============ COLOUR ============ -->
+<style>
+.wheel{position:relative;width:100%;aspect-ratio:1;max-width:320px;margin:0 auto;touch-action:none}
+.wheel canvas{width:100%;height:100%;display:block}
+#dot{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #0006,0 2px 8px #0008;pointer-events:none}
+#core{position:absolute;inset:32%;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:600}
+.sw{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-top:14px}
+.sw button{padding:0;min-height:40px;border-radius:10px;border:0}
+</style>
+<section id="p-color" class="card">
+  <div class="wheel" id="wheel"><canvas id="cv"></canvas><div id="core"></div><div id="dot"></div></div>
   <div class="sw" id="sw"></div>
-</div>
-
-<div class="card">
   <label>Saturation <span class="val" id="satV"></span></label>
   <input type="range" id="sat" min="0" max="100">
-  <label>Brightness <span class="val" id="briV"></span></label>
-  <input type="range" id="bri" min="1" max="100">
-  <label>Full loop of the wheel takes <span class="val" id="spdV"></span></label>
-  <input type="range" id="spd" min="0" max="100">
-  <p class="small" style="margin-top:8px">Slow flow: one solid colour across the whole strip, drifting round the wheel.</p>
-</div>
+</section>
 
-<div class="card">
-  <h2>Christmas</h2>
-  <p class="small">Scenes run from the phone, so keep Bluefy open. With two lamps, each plays its own part.</p>
-  <div class="xm" id="xmas"></div>
-  <p class="small" style="margin-top:14px">Run on the lamps (phone can sleep):</p>
-  <div class="row" style="margin-top:8px">
-    <button id="xmasRG">Red ↔ green fade</button>
-    <button id="xmasSplit">Red &amp; green breathing</button>
+<!-- ============ EFFECTS (run on the lamps) ============ -->
+<style>
+.strip{height:16px;border-radius:8px;margin:12px 0 4px;background-size:200% 100%;animation:mv 3s linear infinite}
+.strip.rev{animation-direction:reverse}.strip.still{animation:none}
+@keyframes mv{to{background-position:-200% 0}}
+.opt{display:flex;flex-wrap:wrap;gap:6px}
+.opt button{min-height:40px;padding:0 12px;font-size:15px}
+.cdot{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;margin-right:6px;box-shadow:0 0 0 1px #fff4}
+.pre{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:6px;padding:8px 10px;text-align:left;position:relative;white-space:normal;line-height:1.2}
+.pre i{display:block;height:6px;border-radius:3px}
+.pre s{position:absolute;right:4px;top:2px;text-decoration:none;color:var(--dim);font-size:13px;padding:4px 6px}
+</style>
+<section id="p-fx" hidden>
+  <div class="card">
+    <h2>My presets</h2>
+    <div class="grid" id="presets"></div>
+    <p class="small" style="margin-top:8px">These run inside the lamps, so your phone can sleep.</p>
   </div>
-</div>
-
-<div class="card">
-  <h2>Lamp patterns</h2>
-  <p class="small">Your lamps are segmented, so their own built-in patterns can light parts in different colours, like falling snow. A web page can't list them, so step through the numbers and watch the lamp. Save the ones you like. They run on the lamp, so your phone can sleep.</p>
-  <label>Command family</label>
-  <select id="pfam">
-    <option value="0">Family 1 · 7E 07 03 NN 04 (segmented)</option>
-    <option value="1">Family 2 · 7E 05 03 NN 06 (segmented)</option>
-    <option value="2">Family 3 · 7E 07 03 NN 03 (plain effects)</option>
-    <option value="3">Family 4 · 7E 00 03 NN 03 (plain, old firmware)</option>
-  </select>
-  <div class="row" style="margin-top:12px">
-    <button id="pPrev" aria-label="Previous pattern">−</button>
-    <div class="pnum"><b id="pNum"></b><span class="small">pattern</span></div>
-    <button id="pNext" aria-label="Next pattern">+</button>
+  <div class="card">
+    <h2>Build an effect</h2>
+    <label style="margin-top:0">Style</label>
+    <div class="opt" id="bStyle"></div>
+    <label id="bColLabel">Colour</label>
+    <div class="opt" id="bCol"></div>
+    <div id="bLookWrap"><label>Look</label><div class="opt" id="bLook"></div></div>
+    <div id="bDirWrap"><label>Direction</label><div class="opt" id="bDir"></div></div>
+    <div class="strip" id="bPrev" aria-hidden="true"></div>
+    <p class="small" id="bName"></p>
+    <label>Speed <span class="val" id="spdV"></span></label>
+    <input type="range" id="spd" min="1" max="100">
+    <label style="display:flex;align-items:center;gap:10px;color:var(--ink);font-size:15px;margin-top:10px"><input type="checkbox" id="mirror" style="width:20px;height:20px;accent-color:var(--acc)"> Second lamp runs the opposite way</label>
+    <div class="row" style="margin-top:12px">
+      <input id="pName" placeholder="Name, e.g. Candy cane" maxlength="24">
+      <button id="pSave" style="flex:none">Save</button>
+    </div>
   </div>
-  <div class="row" style="margin-top:8px">
-    <input id="pName" placeholder="Name it, e.g. Red snow" maxlength="30">
-    <button id="pSave" style="flex:none">Save</button>
+  <div class="card">
+    <h2>Built-in scenes</h2>
+    <div class="grid3" id="scenes"></div>
   </div>
-  <div class="xm" id="pFav" style="margin-top:10px"></div>
-  <p class="small" style="margin-top:8px">Lamp speed below sets how fast patterns move.</p>
-</div>
+</section>
 
-<div class="card">
-  <h2>Lamp-run fade</h2>
-  <p class="small">Runs inside the lamps, so it keeps going with your phone locked or Bluefy closed. All connected lamps start together.</p>
-  <label>Effect</label>
-  <select id="fx">
-    <option value="138">Smooth fade · 7 colours</option>
-    <option value="137">Smooth fade · red, green, blue</option>
-    <option value="136">Jump · 7 colours</option>
-    <option value="135">Jump · red, green, blue</option>
-    <option value="146">Christmas · red ↔ green fade</option>
-    <option value="-1">Christmas · one lamp red, one green, breathing</option>
-  </select>
-  <label>Lamp speed <span class="val" id="fxSpdV"></span></label>
-  <input type="range" id="fxSpd" min="0" max="100">
-  <button id="autoGo" style="width:100%;margin-top:12px">Start lamp-run fade</button>
-  <p class="small" style="margin-top:8px">Lamps keep their own time, so after a few hours they may drift apart: tap the button again to line them up. Brightness slider still works while it runs.</p>
-</div>
+<!-- ============ LIVE (run from the phone) ============ -->
+<style>
+.live button{display:flex;align-items:center;gap:10px;text-align:left;padding:0 12px;white-space:normal;line-height:1.2}
+.live i{flex:none;width:22px;height:22px;border-radius:50%;background:var(--g);box-shadow:0 0 0 1px #fff3}
+</style>
+<section id="p-live" class="card" hidden>
+  <p class="small" style="margin-bottom:12px">Animated by the phone, one colour per lamp at a time. Keep Bluefy open: they stop when you leave the app.</p>
+  <div class="grid live" id="live"></div>
+  <label>Rainbow loop takes <span class="val" id="loopV"></span></label>
+  <input type="range" id="loop" min="0" max="100">
+</section>
 
-<div class="card">
-  <label style="margin-top:0">Protocol variant</label>
-  <select id="proto">
-    <option value="A">A — 7E 00 05 03 … (most ELK-BLEDOM)</option>
-    <option value="B">B — 7E 07 05 03 … 10 EF (newer firmware)</option>
+<!-- ============ MORE ============ -->
+<style>
+#log{font:13px/1.4 ui-monospace,monospace;color:#ffd479;background:var(--bg);border-radius:10px;padding:10px;min-height:44px;white-space:pre-wrap;max-height:160px;overflow:auto}
+</style>
+<section id="p-more" class="card" hidden>
+  <h2>Connecting</h2>
+  <p class="small">Close the duoCo app fully first: each lamp takes one connection at a time. First time: tap Connect, pick a lamp, then tap + Add and pick the other. After that, ↻ reconnects them (if Bluefy allows it; the log says).</p>
+  <button id="connectAll" style="width:100%;margin-top:10px">Lamp not in the list? Show all devices</button>
+  <label>Lamp type</label>
+  <select id="kind">
+    <option value="melk">duoCo StripX · MELK (your lamps)</option>
+    <option value="elk">Classic ELK-BLEDOM strip or bulb</option>
   </select>
-  <p class="small" style="margin-top:8px">If colours don't change after connecting, switch to B. Close the duoCo app fully first: each controller takes one connection at a time. Two lamps? Tap Connect, pick one, then tap + Add lamp and pick the other. Next time, ↻ (top right) reconnects lamps you picked before.</p>
-  <button id="connectAll" style="width:100%;margin-top:12px">Lamp not in the list? Show all devices</button>
-  <label>Log</label>
-  <div id="log">(empty — tap Connect)</div>
-</div>
+  <p class="small" style="margin-top:6px">Effects and scenes are for duoCo StripX lamps. Classic lamps get colour and Live only.</p>
+  <h2>Log</h2>
+  <div id="log">(empty)</div>
+</section>
 
 <script>
 {
 const $=id=>document.getElementById(id);
-const S={h:90,s:100,v:100,on:true,mode:'wheel',spd:40,proto:'A',fx:0x8a,fxSpd:30};
-try{Object.assign(S,JSON.parse(localStorage.getItem('lamp')||'{}'))}catch(e){}
-S.mode='wheel';if(![0x8a,0x89,0x88,0x87,0x92,-1].includes(S.fx))S.fx=0x8a;
-const save=()=>{try{localStorage.setItem('lamp',JSON.stringify(S))}catch(e){}};
+const S={h:0,s:100,v:100,on:true,kind:'melk',tab:'color',loop:40,spd:50,mirror:false,
+  b:{style:'flow',c:'R',look:'wc',dir:0},presets:null};
+try{Object.assign(S,JSON.parse(localStorage.getItem('lamp2')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('lamp2',JSON.stringify(S))}catch(e){}};
 let logged=false;
-const log=m=>{const l=$('log');if(!logged){l.textContent='';logged=true}l.textContent=(m+'\n'+l.textContent).slice(0,2000)};
-window.addEventListener('error',e=>log('page error: '+e.message));
-window.addEventListener('unhandledrejection',e=>log('rejected: '+(e.reason&&e.reason.message||e.reason)));
-
-/* ---------- colour maths ---------- */
+const log=m=>{const l=$('log');if(!logged){l.textContent='';logged=true}l.textContent=(m+'\n'+l.textContent).slice(0,3000)};
+addEventListener('error',e=>log('page error: '+e.message));
+addEventListener('unhandledrejection',e=>log('rejected: '+(e.reason&&e.reason.message||e.reason)));
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function hsv(h,s,v){s/=100;v/=100;const f=n=>{const k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(0,Math.min(k,4-k,1))))};return[f(5),f(3),f(1)]}
 
-/* ---------- BLE ---------- */
-const hex=a=>a.map(b=>b.toString(16).padStart(2,'0')).join(' ').toUpperCase();
-const P={
-  A:{color:(r,g,b)=>[0x7e,0,5,3,r,g,b,0,0xef],on:[0x7e,0,4,0xf0,0,1,0xff,0,0xef],off:[0x7e,0,4,0,0,0,0xff,0,0xef],
-     fx:m=>[0x7e,0,3,m,3,0,0,0,0xef],spd:v=>[0x7e,0,2,v,0,0,0,0,0xef],bri:v=>[0x7e,0,1,v,0,0,0,0,0xef]},
-  B:{color:(r,g,b)=>[0x7e,7,5,3,r,g,b,0x10,0xef],on:[0x7e,4,4,0xf0,0,1,0xff,0,0xef],off:[0x7e,4,4,0,0,0,0xff,0,0xef],
-     fx:m=>[0x7e,7,3,m,3,0xff,0xff,0,0xef],spd:v=>[0x7e,4,2,v,0xff,0xff,0xff,0,0xef],bri:v=>[0x7e,4,1,v,1,0xff,0xff,0,0xef]}
+/* ---------- protocol (duoCo StripX frames, device-verified on MELK-OC21) ---------- */
+const F={
+  melk:{pow:o=>[0x7e,4,4,o,0,o,0xff,0,0xef], bri:p=>[0x7e,4,1,p,0,0xff,0xff,0,0xef],
+        rgb:(r,g,b)=>[0x7e,7,5,3,r,g,b,0x10,0xef], mode:m=>[0x7e,5,3,m,6,0xff,0xff,0,0xef],
+        spd:p=>[0x7e,4,2,p,0xff,0xff,0xff,0,0xef], scene:i=>[0x7e,5,0x31,i,7,0xff,0xff,1,0xef]},
+  elk: {pow:o=>o?[0x7e,0,4,0xf0,0,1,0xff,0,0xef]:[0x7e,0,4,0,0,0,0xff,0,0xef], bri:p=>[0x7e,0,1,p,0,0,0,0,0xef],
+        rgb:(r,g,b)=>[0x7e,0,5,3,r,g,b,0,0xef]}
 };
-const L=[]; // connected lamps: {dev,ch,busy,q}
+const fr=()=>F[S.kind]||F.melk;
+
+/* ---------- lamps: one write queue each, newest value per command type wins ---------- */
+const L=[];
 async function pump(l){
-  if(l.busy||!l.ch||!l.q.length)return;
+  if(l.busy||!l.q.length)return;
   l.busy=true;const bytes=l.q.shift().b;
-  try{
-    const d=new Uint8Array(bytes);
+  try{const d=new Uint8Array(bytes);
     if(l.ch.properties.writeWithoutResponse&&l.ch.writeValueWithoutResponse)await l.ch.writeValueWithoutResponse(d);
-    else await l.ch.writeValue(d);
-  }catch(e){log((l.dev.name||'lamp')+' write failed: '+e.message)}
-  setTimeout(()=>{l.busy=false;pump(l)},40);
+    else await l.ch.writeValue(d)}catch(e){log((l.dev.name||'lamp')+' write failed: '+e.message)}
+  setTimeout(()=>{l.busy=false;pump(l)},35);
 }
-// each command type keeps only its newest value, so dragging never builds a backlog
-const qPush=(l,t,b)=>{l.q=l.q.filter(x=>x.t!==t);l.q.push({t,b});pump(l)};
-const send=(b,t='c')=>{for(const l of L)qPush(l,t,b)};
-function sendColor(){
-  if(!S.on||S.mode==='auto'||S.mode==='scene'||S.mode==='pattern')return;
-  const[r,g,b]=hsv(S.h,S.s,S.v);
-  send(P[S.proto].color(r,g,b));
-}
+const qPush=(l,t,b)=>{if(!b)return;l.q=l.q.filter(x=>x.t!==t);l.q.push({t,b});pump(l)};
+const send=(t,b)=>{for(const l of L)qPush(l,t,b)};
+
 function showStatus(){
   const n=L.length;
   $('status').textContent=n?`${n} lamp${n>1?'s':''} connected · synced`:'Not connected';
-  $('connect').textContent=n?'+ Add lamp':'Connect';
-  $('connect').classList.toggle('on',n>0);
+  $('connect').textContent=n?'+ Add':'Connect';$('connect').classList.toggle('on',n>0);
   $('lamps').innerHTML=L.map((l,i)=>`<span class="chip">${esc(l.dev.name||'Lamp '+(i+1))}</span>`).join('');
 }
-const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const U=h=>'0000'+h+'-0000-1000-8000-00805f9b34fb';
 const SVC=['fff0','ffe0','ffd5','ffd0'].map(U);
-const NAMES=['ELK','MELK','duoCo','DUOCO','LEDBLE','LEDnet','Triones','QHM','BLE','SP','Dream'];
+const NAMES=['MELK','ELK','duoCo','DUOCO','LEDBLE','LEDnet','Triones','QHM','BLE','SP','Dream'];
 async function findChar(srv){
-  const tries=[['fff0','fff3'],['ffe0','ffe1'],['ffd5','ffd9']].map(([a,b])=>[U(a),U(b)]);
-  for(const[s,c]of tries){
-    try{const ch=await(await srv.getPrimaryService(s)).getCharacteristic(c);log('using service '+s.slice(4,8)+' / char '+c.slice(4,8));return ch}catch(e){}
+  for(const[s,c]of[['fff0','fff3'],['ffe0','ffe1'],['ffd5','ffd9']]){
+    try{return await(await srv.getPrimaryService(U(s))).getCharacteristic(U(c))}catch(e){}
   }
-  try{
-    for(const s of await srv.getPrimaryServices()){
-      const cs=await s.getCharacteristics();
-      log('service '+s.uuid+': '+cs.map(c=>c.uuid.slice(4,8)+(c.properties.write||c.properties.writeWithoutResponse?'(w)':'')).join(', '));
-      const w=cs.find(c=>c.properties.writeWithoutResponse||c.properties.write);if(w)return w;
-    }
-  }catch(e){log('service scan: '+e.name+' '+e.message)}
+  try{for(const s of await srv.getPrimaryServices()){
+    const w=(await s.getCharacteristics()).find(c=>c.properties.writeWithoutResponse||c.properties.write);if(w)return w}}
+  catch(e){log('service scan: '+errMsg(e))}
   return null;
 }
 const errMsg=e=>(e&&(e.name||'Error'))+': '+(e&&e.message||String(e)||'no details');
 async function attach(dev){
-  if(L.some(l=>l.dev.id===dev.id)){log('already connected — pick the other lamp');return}
-  const srv=await dev.gatt.connect();
-  const ch=await findChar(srv);
+  if(L.some(l=>l.dev.id===dev.id)){log('already connected, pick the other lamp');return}
+  const ch=await findChar(await dev.gatt.connect());
   if(!ch)throw new Error('no writable characteristic found');
   const l={dev,ch,busy:false,q:[]};L.push(l);
-  if(!dev._watched){dev._watched=true;
-    dev.addEventListener('gattserverdisconnected',()=>{
-      const i=L.findIndex(x=>x.dev===dev);if(i>=0)L.splice(i,1);
-      log((dev.name||'lamp')+' disconnected — retrying in 3 s');showStatus();
-      setTimeout(()=>attach(dev).catch(e=>log('retry failed: '+errMsg(e))),3000);
-    })}
-  showStatus();
-  // bring the new lamp in line with the others
-  qPush(l,'p',S.on?P[S.proto].on:P[S.proto].off);
-  if(S.mode==='auto')startAuto();
-  else if(S.mode==='pattern')sendPattern();
-  else{qPush(l,'bri',P[S.proto].bri(100));if(S.mode!=='scene')setTimeout(sendColor,150)}
+  if(!dev._w){dev._w=1;dev.addEventListener('gattserverdisconnected',()=>{
+    const i=L.findIndex(x=>x.dev===dev);if(i>=0)L.splice(i,1);
+    log((dev.name||'lamp')+' disconnected, retrying in 3 s');showStatus();
+    setTimeout(()=>attach(dev).then(showStatus).catch(e=>log('retry failed: '+errMsg(e))),3000)})}
+  log('connected '+(dev.name||dev.id));showStatus();
+  replay();                                         // bring the new lamp in line with the others
 }
 async function connect(all){
-  if(!navigator.bluetooth){$('status').textContent='No Web Bluetooth here — open this page in Bluefy';return}
-  log('tap: '+(all?'show all':'connect'));
+  if(!navigator.bluetooth){$('status').textContent='Open this page in Bluefy to connect';return}
   try{
     $('status').textContent='Pick a lamp…';
-    const opts=all?{acceptAllDevices:true,optionalServices:SVC}
-      :{filters:NAMES.map(n=>({namePrefix:n})),optionalServices:SVC};
-    const dev=await navigator.bluetooth.requestDevice(opts);
-    log('picked: '+(dev.name||'(no name)')+' '+dev.id);
-    $('status').textContent='Connecting…';
-    await attach(dev);showStatus();
-  }catch(e){
-    const msg=errMsg(e);log(msg);showStatus();if(!L.length)$('status').textContent='Not connected — '+msg;
-  }
+    const dev=await navigator.bluetooth.requestDevice(all?{acceptAllDevices:true,optionalServices:SVC}
+      :{filters:NAMES.map(n=>({namePrefix:n})),optionalServices:SVC});
+    $('status').textContent='Connecting…';await attach(dev);
+  }catch(e){log(errMsg(e));showStatus()}
 }
-// lamps picked before are remembered by the browser: reconnect them without the picker
 async function reconnectSaved(){
   if(!navigator.bluetooth)return;
-  if(!navigator.bluetooth.getDevices){log('this browser cannot remember lamps (no getDevices)');return}
-  try{
-    const ds=await navigator.bluetooth.getDevices();
-    log('remembered lamps: '+ds.length);
-    if(!ds.length)return;
-    $('status').textContent='Reconnecting '+ds.length+' saved lamp'+(ds.length>1?'s':'')+'…';
-    for(const d of ds){try{await attach(d);log('reconnected '+(d.name||d.id))}catch(e){log((d.name||'lamp')+': '+errMsg(e))}}
-    showStatus();
-  }catch(e){log('getDevices: '+errMsg(e));showStatus()}
+  if(!navigator.bluetooth.getDevices){log('Bluefy cannot remember lamps here (no getDevices): use Connect');return}
+  try{const ds=await navigator.bluetooth.getDevices();log('remembered lamps: '+ds.length);
+    if(ds.length)$('status').textContent='Reconnecting…';
+    for(const d of ds){try{await attach(d)}catch(e){log((d.name||'lamp')+': '+errMsg(e))}}
+    showStatus()}catch(e){log('getDevices: '+errMsg(e));showStatus()}
 }
-$('reconnect').onclick=reconnectSaved;
-$('connect').onclick=()=>connect(false);
-$('connectAll').onclick=()=>connect(true);
+$('connect').onclick=()=>connect(false);$('connectAll').onclick=()=>connect(true);$('reconnect').onclick=reconnectSaved;
 
-/* ---------- wheel ---------- */
+/* ---------- what the lamps are doing: one "look" that can be replayed to any lamp ---------- */
+let look={type:'color'};                            // color | mode | scene | live
+function replay(){
+  send('p',fr().pow(S.on?1:0));if(!S.on)return;
+  send('bri',fr().bri(S.v));
+  if(look.type==='color')sendColor();
+  else if(look.type==='mode')playMode(look.id,look.back,look.dir,false);
+  else if(look.type==='scene')playScene(look.id,false);
+}
+$('power').onclick=()=>{S.on=!S.on;$('power').classList.toggle('on',S.on);replay();save()};
+$('bri').oninput=e=>{S.v=+e.target.value;$('briV').textContent=S.v+'%';send('bri',fr().bri(S.v));save()};
+
+/* ---------- colour ---------- */
+function sendColor(){const[r,g,b]=hsv(S.h,S.s,100);send('c',fr().rgb(r,g,b))}
 const cv=$('cv'),ctx=cv.getContext('2d'),wh=$('wheel');
 function drawWheel(){
-  const W=wh.clientWidth,dpr=devicePixelRatio||1;cv.width=cv.height=W*dpr;
-  ctx.setTransform(dpr,0,0,dpr,0,0);
-  const c=W/2,R=W/2-4,r=W*0.32;
-  for(let a=0;a<360;a+=1){
-    ctx.beginPath();ctx.moveTo(c,c);
-    ctx.arc(c,c,R,(a-90.6)*Math.PI/180,(a-89)*Math.PI/180);
-    ctx.closePath();const[rr,gg,bb]=hsv(a,100,100);ctx.fillStyle=`rgb(${rr},${gg},${bb})`;ctx.fill();
-  }
-  ctx.globalCompositeOperation='destination-out';ctx.beginPath();ctx.arc(c,c,r,0,7);ctx.fill();
-  ctx.globalCompositeOperation='source-over';
+  const W=wh.clientWidth;if(!W)return;const dpr=devicePixelRatio||1;cv.width=cv.height=W*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+  const c=W/2,R=W/2-4,r=W*.32;
+  for(let a=0;a<360;a++){ctx.beginPath();ctx.moveTo(c,c);ctx.arc(c,c,R,(a-90.6)*Math.PI/180,(a-89)*Math.PI/180);ctx.closePath();
+    ctx.fillStyle=`rgb(${hsv(a,100,100)})`;ctx.fill()}
+  ctx.globalCompositeOperation='destination-out';ctx.beginPath();ctx.arc(c,c,r,0,7);ctx.fill();ctx.globalCompositeOperation='source-over';
   place();
 }
 function place(){
-  const W=wh.clientWidth,c=W/2,rad=(W/2-4+W*0.32)/2,a=(S.h-90)*Math.PI/180;
-  const d=$('dot');d.style.left=c+rad*Math.cos(a)+'px';d.style.top=c+rad*Math.sin(a)+'px';
-  const[r,g,b]=hsv(S.h,S.s,S.v);
-  $('core').style.background=`rgb(${r},${g},${b})`;$('core').textContent=`${r} ${g} ${b}`;
-  $('core').style.color=(r*.3+g*.59+b*.11)>140?'#0009':'#fffa';
-  d.style.background=`rgb(${hsv(S.h,100,100)})`;
+  const W=wh.clientWidth,c=W/2,rad=(W/2-4+W*.32)/2,a=(S.h-90)*Math.PI/180,d=$('dot');
+  d.style.left=c+rad*Math.cos(a)+'px';d.style.top=c+rad*Math.sin(a)+'px';d.style.background=`rgb(${hsv(S.h,100,100)})`;
+  const[r,g,b]=hsv(S.h,S.s,100);$('core').style.background=`rgb(${r},${g},${b})`;
+  $('core').style.color=(r*.3+g*.59+b*.11)>140?'#000a':'#fffa';$('core').textContent=`${r} ${g} ${b}`;
 }
-function pick(e){
-  const b=wh.getBoundingClientRect(),x=e.clientX-b.left-b.width/2,y=e.clientY-b.top-b.height/2;
-  S.h=(Math.atan2(y,x)*180/Math.PI+90+360)%360;setMode('wheel');place();sendColor();
-}
+function pick(e){const b=wh.getBoundingClientRect();S.h=(Math.atan2(e.clientY-b.top-b.height/2,e.clientX-b.left-b.width/2)*180/Math.PI+90+360)%360;setColor()}
+function setColor(){stopLive();look={type:'color'};place();sendColor()}
 let drag=false;
 wh.addEventListener('pointerdown',e=>{drag=true;wh.setPointerCapture(e.pointerId);pick(e)});
 wh.addEventListener('pointermove',e=>{if(drag)pick(e)});
 wh.addEventListener('pointerup',()=>{drag=false;save()});
-const ro=new ResizeObserver(drawWheel);ro.observe(wh);
+new ResizeObserver(drawWheel).observe(wh);
+const SWS=[[0,100],[30,100],[55,100],[120,100],[195,100],[230,100],[0,0]];
+$('sw').innerHTML=SWS.map(([h,s],i)=>`<button data-i="${i}" aria-label="Preset colour ${i+1}" style="background:rgb(${hsv(h,s,100)})"></button>`).join('');
+$('sw').onclick=e=>{const i=e.target.dataset.i;if(i==null)return;[S.h,S.s]=SWS[i];$('sat').value=S.s;$('satV').textContent=S.s+'%';setColor();save()};
+$('sat').oninput=e=>{S.s=+e.target.value;$('satV').textContent=S.s+'%';setColor();save()};
 
-/* ---------- swatches ---------- */
-const sw=[[60,100],[30,100],[210,55],[355,85],[0,0],[120,100],[180,55],[240,100]].slice(0,6);
-$('sw').innerHTML=sw.map(([h,s],i)=>`<button data-i="${i}" aria-label="preset ${i+1}" style="background:rgb(${hsv(h,s,100)})"></button>`).join('');
-$('sw').onclick=e=>{const i=e.target.dataset.i;if(i==null)return;[S.h,S.s]=sw[i];setMode('wheel');sync();sendColor();save()};
-
-/* ---------- sliders ---------- */
-const loopSec=()=>Math.round(10*Math.pow(60,S.spd/100)); // 10 s … 10 min
-const fmt=s=>s<60?s+' s':Math.floor(s/60)+' min'+(s%60?' '+s%60+' s':'');
-function sync(){
-  $('sat').value=S.s;$('bri').value=S.v;$('spd').value=S.spd;$('proto').value=S.proto;
-  $('satV').textContent=S.s+'%';$('briV').textContent=S.v+'%';$('spdV').textContent=fmt(loopSec());
-  $('power').classList.toggle('on',S.on);$('fx').value=S.fx;$('fxSpd').value=S.fxSpd;$('fxSpdV').textContent=S.fxSpd;place();
-}
-$('sat').oninput=e=>{S.s=+e.target.value;sync();sendColor();save()};
-$('bri').oninput=e=>{S.v=+e.target.value;sync();if(S.mode==='auto'||S.mode==='pattern')send(P[S.proto].bri(S.v),'bri');else sendColor();save()};
-$('spd').oninput=e=>{S.spd=+e.target.value;sync();save()};
-$('proto').onchange=e=>{S.proto=e.target.value;save();send(P[S.proto].on,'p');S.mode==='auto'?startAuto():setTimeout(sendColor,120)};
-$('power').onclick=()=>{S.on=!S.on;send(S.on?P[S.proto].on:P[S.proto].off,'p');if(S.on)S.mode==='auto'?startAuto():S.mode==='pattern'?sendPattern():setTimeout(sendColor,120);sync();save()};
-
-/* ---------- slow flow ---------- */
-let timer=null,last=0,lock=null;
-/* ---------- Christmas scenes (run from the phone, one colour per lamp) ---------- */
-const wave=x=>(1-Math.cos(2*Math.PI*x))/2;                // 0→1→0, smooth
-const mix=(a,b,k)=>a.map((v,j)=>v+(b[j]-v)*k);
-const RED=[255,0,0],GREEN=[0,210,20],WHITE=[255,255,255],GOLD=[255,140,0],WARM=[255,150,50],ICE=[70,140,255];
-const FL=[];                                               // per-lamp flicker state
-const SCN={
-  candy:  {name:'Candy cane',  pal:[RED,WHITE],  f:(t,i)=>mix(RED,WHITE,wave(t/8+i/2))},
-  tree:   {name:'Tree',        pal:[RED,GREEN],  f:(t,i)=>mix(RED,GREEN,wave(t/12+i/2))},
-  garland:{name:'Garland',     pal:[RED,GREEN,GOLD,WHITE], f:(t,i)=>{
-            const p=[RED,GREEN,GOLD,WHITE],step=4,x=t/step+i,n=Math.floor(x),k=Math.max(0,(x-n-0.6)/0.4);
-            return mix(p[n%4],p[(n+1)%4],k*k*(3-2*k))}},
-  fire:   {name:'Fireplace',   pal:[[255,60,0],GOLD], f:(t,i)=>{
-            const s=FL[i]||(FL[i]={v:.8,g:.8});
-            if(Math.random()<.18)s.g=.45+Math.random()*.55; s.v+=(s.g-s.v)*.35;
-            return mix([255,55,0],[255,120,10],s.v).map(c=>c*(.55+.45*s.v))}},
-  twinkle:{name:'Warm twinkle',pal:[WARM,GOLD],   f:(t,i)=>{
-            const s=FL[i]||(FL[i]={v:1,g:1});
-            if(s.g===1&&Math.random()<.02)s.g=.25; if(s.v<.3)s.g=1; s.v+=(s.g-s.v)*.25;
-            return WARM.map(c=>c*s.v)}},
-  snow:   {name:'Snowy night', pal:[ICE,WHITE],  f:(t,i)=>mix(ICE,WHITE,wave(t/20+i/3))},
+/* ---------- effects: built from the lamp's 213 named modes ---------- */
+const CC={R:[255,0,0],G:[0,210,40],B:[0,70,255],Y:[255,200,0],C:[0,210,255],P:[170,0,255],W:[255,255,255]};
+const CN={R:'Red',G:'Green',B:'Blue',Y:'Yellow',C:'Cyan',P:'Purple',W:'White','7':'Rainbow'};
+const K='RGBYCPW';
+// Each style: which colours it offers, how they map to a mode id, whether it has a reverse twin (id+1)
+const STY={
+  flow:  {n:'Stripes',  cols:'RGBYCP', looks:{wc:'White bands on colour',cw:'Colour bands on white'},
+          id:(c,lk)=>(lk==='wc'?155:143)+2*K.indexOf(c), back:1,
+          pal:(c,lk)=>lk==='wc'?[c,c,'W',c,c,'W']:['W','W',c,'W','W',c]},
+  dots:  {n:'Dots',     pairs:[['R','W',113],['W','R',127],['G','R',115],['R','B',171],['B','G',117],['G','B',167],['Y','B',119],['C','Y',121],['P','C',123],['W','P',125],['Y','P',175],['W','Y',177],['Y','W',179],['7','R',129],['7','G',131],['7','B',133],['7','W',141]],
+          back:1},
+  tail:  {n:'Comet',    cols:'7RGBYCPW', id:c=>c==='7'?23:25+2*K.indexOf(c), back:1, pal:c=>['k','k','k',c,c,c]},
+  run:   {n:'Running',  cols:'7RGBYCPW', id:c=>c==='7'?103:89+2*K.indexOf(c), back:1, pal:c=>['k',c,'k','k',c,'k']},
+  open:  {n:'Open/close',cols:'7RGBYCPW',id:c=>c==='7'?57:63+2*K.indexOf(c), back:1, pal:c=>['k',c,c,c,c,'k'],dirs:['Close in','Open out']},
+  marq:  {n:'Marquee',  cols:'RGBYCPW', id:c=>205+K.indexOf(c), back:0, pal:c=>[c,'k',c,'k',c,'k']},
+  water: {n:'Water',    cols:'7W', id:c=>c==='7'?39:55, back:1, pal:c=>[c,c,'k',c,c,'k']},
 };
-$('xmas').innerHTML=Object.entries(SCN).map(([k,v])=>`<button data-s="${k}" style="--g:linear-gradient(90deg,${v.pal.map(c=>`rgb(${c})`).join(',')})"><i></i>${v.name}</button>`).join('');
-$('xmas').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.scene=b.dataset.s;setMode('scene');save()};
-$('xmasRG').onclick=()=>{S.fx=0x92;sync();setMode('auto');startAuto();save()};
-$('xmasSplit').onclick=()=>{S.fx=-1;sync();setMode('auto');startAuto();save()};
-function sceneTick(){
-  const sc=SCN[S.scene];if(!sc||!S.on)return;
-  const t=(performance.now()-t0)/1000,n=Math.max(L.length,1);
-  for(let i=0;i<n;i++){
-    const[r,g,b]=sc.f(t,i).map(c=>Math.round(Math.max(0,Math.min(255,c*S.v/100))));
-    if(i===0){$('core').style.background=`rgb(${r},${g},${b})`;$('core').textContent=sc.name}
-    if(L[i])qPush(L[i],'c',P[S.proto].color(r,g,b));
+const rgbOf=c=>c==='k'?'#111':c==='7'?null:`rgb(${CC[c]})`;
+const palCss=p=>{const rb='#f00,#fa0,#ff0,#0f0,#0cf,#00f,#a0f';return p.some(c=>c==='7')?`linear-gradient(90deg,${rb},#f00)`:`linear-gradient(90deg,${[...p,p[0]].map(rgbOf).join(',')})`};
+const dotCss=c=>c==='7'?'conic-gradient(#f00,#ff0,#0f0,#0cf,#00f,#f0f,#f00)':rgbOf(c);
+function builderSpec(b=S.b){
+  const st=STY[b.style];
+  if(b.style==='dots'){const p=st.pairs.find(x=>x[0]+x[1]===b.c)||st.pairs[0];
+    return{id:p[2],back:1,name:`${CN[p[0]]} dots on ${CN[p[1]].toLowerCase()}`,pal:[p[1],p[1],p[0],p[1],p[1],p[0]]}}
+  if(!st.cols.includes(b.c))b.c=st.cols[0];
+  const lk=b.look||'wc';
+  return{id:st.id(b.c,lk),back:st.back,name:st.n+' · '+(b.style==='flow'?(lk==='wc'?`white bands on ${CN[b.c].toLowerCase()}`:`${CN[b.c].toLowerCase()} bands on white`):CN[b.c].toLowerCase()),pal:st.pal(b.c,lk)};
+}
+function drawBuilder(){
+  const b=S.b,st=STY[b.style];
+  $('bStyle').innerHTML=Object.entries(STY).map(([k,v])=>`<button data-k="${k}" class="${k===b.style?'on':''}">${v.n}</button>`).join('');
+  if(b.style==='dots'){
+    if(!st.pairs.some(p=>p[0]+p[1]===b.c))b.c='RW';
+    $('bColLabel').textContent='Dot on background';
+    $('bCol').innerHTML=st.pairs.map(p=>`<button data-c="${p[0]+p[1]}" class="${p[0]+p[1]===b.c?'on':''}"><span class="cdot" style="background:${dotCss(p[0])}"></span><span class="cdot" style="background:${dotCss(p[1])}"></span></button>`).join('');
+  }else{
+    if(!st.cols.includes(b.c))b.c=st.cols[0];
+    $('bColLabel').textContent='Colour';
+    $('bCol').innerHTML=[...st.cols].map(c=>`<button data-c="${c}" class="${c===b.c?'on':''}"><span class="cdot" style="background:${dotCss(c)}"></span>${CN[c]}</button>`).join('');
   }
+  $('bLookWrap').hidden=!st.looks;
+  if(st.looks)$('bLook').innerHTML=Object.entries(st.looks).map(([k,v])=>`<button data-l="${k}" class="${k===(b.look||'wc')?'on':''}">${v}</button>`).join('');
+  $('bDirWrap').hidden=!st.back;
+  const dn=st.dirs||['Forward','Reverse'];
+  $('bDir').innerHTML=dn.map((n,i)=>`<button data-d="${i}" class="${i===b.dir?'on':''}">${i?'↓':'↑'} ${n}</button>`).join('');
+  const sp=builderSpec();
+  $('bPrev').style.background=palCss(sp.pal);$('bPrev').style.backgroundSize='200% 100%';
+  $('bPrev').className='strip'+(b.dir?' rev':'')+(b.style==='marq'?' still':'');
+  $('bName').textContent=sp.name;
 }
-let t0=performance.now();
-/* ---------- built-in lamp patterns ---------- */
-const FAM=[m=>[0x7e,7,3,m,4,0xff,0xff,0,0xef],m=>[0x7e,5,3,m,6,0xff,0xff,0,0xef],m=>[0x7e,7,3,m,3,0xff,0xff,0,0xef],m=>[0x7e,0,3,m,3,0,0,0,0xef]];
-if(!Array.isArray(S.favs))S.favs=[];if(S.pfam==null)S.pfam=0;if(S.pnum==null)S.pnum=1;
-function sendPattern(){
-  if(!S.on)return;
-  send(P[S.proto].bri(S.v),'bri');send(P[S.proto].spd(S.fxSpd),'spd');send(FAM[S.pfam](S.pnum),'fx');
-  $('core').style.background='#2a2f3a';$('core').style.color='#fffa';$('core').textContent='Pattern '+S.pnum;
+function playMode(id,back,dir,rec=true){
+  if(S.kind!=='melk'){log('effects need a duoCo StripX lamp');return}
+  stopLive();look={type:'mode',id,back,dir};
+  send('spd',fr().spd(S.spd));
+  L.forEach((l,i)=>{const d=back?(dir^(S.mirror&&i%2?1:0)):0;qPush(l,'c',fr().mode(id+d))});
+  if(rec)save();
 }
-function showPattern(){$('pNum').textContent=S.pnum;$('pfam').value=S.pfam;
-  $('pFav').innerHTML=S.favs.map((f,i)=>`<button class="fav" data-i="${i}">${esc(f.n)}<s data-del="${i}" aria-label="Delete">✕</s></button>`).join('')}
-const stepP=d=>{S.pnum=(S.pnum+d+256)%256;showPattern();setMode('pattern');sendPattern();save()};
-$('pPrev').onclick=()=>stepP(-1);$('pNext').onclick=()=>stepP(1);
-$('pfam').onchange=e=>{S.pfam=+e.target.value;setMode('pattern');sendPattern();save()};
-$('pSave').onclick=()=>{const n=$('pName').value.trim()||('Pattern '+S.pnum);S.favs.push({n,f:S.pfam,m:S.pnum});$('pName').value='';showPattern();save()};
-$('pFav').onclick=e=>{const d=e.target.closest('[data-del]');if(d){S.favs.splice(+d.dataset.del,1);showPattern();save();return}
-  const b=e.target.closest('button');if(!b)return;const f=S.favs[+b.dataset.i];S.pfam=f.f;S.pnum=f.m;showPattern();setMode('pattern');sendPattern();save()};
-function startAuto(){
-  if(!S.on)return;
-  // one burst to every lamp at the same moment: brightness, speed, then the effect itself
-  send(P[S.proto].bri(S.v),'bri');send(P[S.proto].spd(S.fxSpd),'spd');
-  if(S.fx===-1)L.forEach((l,i)=>qPush(l,'fx',P[S.proto].fx(i%2?0x8c:0x8b))); // red breathing / green breathing
-  else send(P[S.proto].fx(S.fx),'fx');
-  log('lamp-run fade started on '+L.length+' lamp'+(L.length===1?'':'s'));
-}
-function setMode(m){
-  const was=S.mode;
-  S.mode=m;$('modeWheel').classList.toggle('on',m==='wheel');$('modeFlow').classList.toggle('on',m==='flow');
-  $('autoGo').classList.toggle('on',m==='auto');$('autoGo').textContent=m==='auto'?'Running on lamps · tap to resync':'Start lamp-run fade';
-  clearInterval(timer);timer=null;
-  if((was==='auto'||was==='pattern')&&m!=='auto'&&m!=='pattern')send(P[S.proto].bri(100),'bri'); // hand brightness back to the colour values
-  [...$('xmas').children].forEach(b=>b.classList.toggle('on',m==='scene'&&b.dataset.s===S.scene));
-  if(m==='scene'){t0=performance.now();FL.length=0;timer=setInterval(sceneTick,120);sceneTick();
-    try{navigator.wakeLock?.request('screen').then(l=>lock=l).catch(()=>{})}catch(e){}return}
-  if(m==='flow'){
-    last=performance.now();
-    timer=setInterval(()=>{
-      const t=performance.now(),dt=(t-last)/1000;last=t;
-      S.h=(S.h+360*dt/loopSec())%360;place();sendColor();
-    },120);
-    try{navigator.wakeLock?.request('screen').then(l=>lock=l).catch(()=>{})}catch(e){}
-  }else{try{lock?.release();lock=null}catch(e){}}
-}
-$('modeWheel').onclick=()=>{setMode('wheel');sendColor()};
-$('modeFlow').onclick=()=>setMode('flow');
-$('autoGo').onclick=()=>{setMode('auto');startAuto();save()};
-$('fx').onchange=e=>{S.fx=+e.target.value;save();if(S.mode==='auto')startAuto()};
-$('fxSpd').oninput=e=>{S.fxSpd=+e.target.value;$('fxSpdV').textContent=S.fxSpd;save();if(S.mode==='auto'||S.mode==='pattern')send(P[S.proto].spd(S.fxSpd),'spd')};
-setInterval(save,5000);
+function playBuilder(){const sp=builderSpec();playMode(sp.id,sp.back,S.b.dir)}
+$('bStyle').onclick=e=>{const k=e.target.closest('[data-k]');if(!k)return;S.b.style=k.dataset.k;S.b.dir=0;drawBuilder();playBuilder()};
+$('bCol').onclick=e=>{const k=e.target.closest('[data-c]');if(!k)return;S.b.c=k.dataset.c;drawBuilder();playBuilder()};
+$('bLook').onclick=e=>{const k=e.target.closest('[data-l]');if(!k)return;S.b.look=k.dataset.l;drawBuilder();playBuilder()};
+$('bDir').onclick=e=>{const k=e.target.closest('[data-d]');if(!k)return;S.b.dir=+k.dataset.d;drawBuilder();playBuilder()};
+$('spd').oninput=e=>{S.spd=+e.target.value;$('spdV').textContent=S.spd;if(look.type==='mode'||look.type==='scene')send('spd',fr().spd(S.spd));save()};
+$('mirror').onchange=e=>{S.mirror=e.target.checked;if(look.type==='mode')playMode(look.id,look.back,look.dir);save()};
 
-sync();showPattern();
-if(!navigator.bluetooth)$('status').textContent='Open this page in Bluefy to connect';
-else reconnectSaved();
+/* presets */
+const DEFAULT_PRESETS=[
+  {n:'Candy cane',b:{style:'flow',c:'R',look:'wc',dir:0},spd:40},
+  {n:'Red on snow',b:{style:'flow',c:'R',look:'cw',dir:0},spd:40},
+  {n:'Snowfall on red',b:{style:'dots',c:'WR',dir:0},spd:35},
+  {n:'Christmas',scene:13},{n:'Snow',scene:23},
+  {n:'Green & white',b:{style:'flow',c:'G',look:'wc',dir:0},spd:40},
+];
+if(!Array.isArray(S.presets))S.presets=DEFAULT_PRESETS.map(p=>JSON.parse(JSON.stringify(p)));
+function presetPal(p){return p.scene?null:builderSpec(p.b).pal}
+function drawPresets(){
+  $('presets').innerHTML=S.presets.map((p,i)=>{const pal=presetPal(p);
+    return`<button class="pre" data-i="${i}">${esc(p.n)}<i style="background:${pal?palCss(pal):'linear-gradient(90deg,#c00,#fff,#0a3,#fff,#c00)'}"></i><s data-del="${i}" aria-label="Delete ${esc(p.n)}">✕</s></button>`}).join('');
+}
+$('presets').onclick=e=>{
+  const d=e.target.closest('[data-del]');if(d){S.presets.splice(+d.dataset.del,1);drawPresets();save();return}
+  const b=e.target.closest('[data-i]');if(!b)return;const p=S.presets[+b.dataset.i];
+  if(p.scene){playScene(p.scene);return}
+  S.b=JSON.parse(JSON.stringify(p.b));if(p.spd){S.spd=p.spd;$('spd').value=S.spd;$('spdV').textContent=S.spd}
+  drawBuilder();playBuilder();
+};
+$('pSave').onclick=()=>{const n=$('pName').value.trim()||builderSpec().name;
+  S.presets.push({n,b:JSON.parse(JSON.stringify(S.b)),spd:S.spd});$('pName').value='';drawPresets();save()};
+
+/* scenes */
+const SCENES=['Sunrise','Sunset','Birthday','Candlelight','Fireworks','Party','Dating','Starry sky','Romantic','Disco','Rainbow','Movie','Christmas','Flowing','Sleeping','Ocean','Forest','Reading','Working','Dazzle','Gentle','Wedding','Snow','Fire','Lightning',"Valentine's",'Halloween','Warning'];
+const FIRST=[13,23,24,4,8,16];
+const order=[...FIRST,...SCENES.map((_,i)=>i+1).filter(i=>!FIRST.includes(i))];
+$('scenes').innerHTML=order.map(i=>`<button data-s="${i}" style="padding:0 6px;white-space:normal;line-height:1.15;font-size:14px">${SCENES[i-1]}</button>`).join('');
+function playScene(id,rec=true){
+  if(S.kind!=='melk'){log('scenes need a duoCo StripX lamp');return}
+  stopLive();look={type:'scene',id};send('c',fr().scene(id));
+  [...$('scenes').children].forEach(b=>b.classList.toggle('on',+b.dataset.s===id));
+  if(rec)save();
+}
+$('scenes').onclick=e=>{const b=e.target.closest('[data-s]');if(b)playScene(+b.dataset.s)};
+
+/* ---------- live (phone-driven, one colour per lamp) ---------- */
+const wave=x=>(1-Math.cos(2*Math.PI*x))/2, mix=(a,b,k)=>a.map((v,j)=>v+(b[j]-v)*k);
+const RED=[255,0,0],GRN=[0,210,20],WHT=[255,255,255],GOLD=[255,140,0],WARM=[255,150,50],ICE=[70,140,255];
+const FL=[];
+const loopSec=()=>Math.round(10*Math.pow(60,S.loop/100));
+const LIVE={
+  rainbow:{n:'Rainbow',pal:['#f00','#ff0','#0f0','#0cf','#00f','#f0f'],f:(t,i)=>hsv((t/loopSec()*360+i*40)%360,100,100)},
+  candy:  {n:'Candy cane',pal:[RED,WHT],f:(t,i)=>mix(RED,WHT,wave(t/8+i/2))},
+  tree:   {n:'Tree',pal:[RED,GRN],f:(t,i)=>mix(RED,GRN,wave(t/12+i/2))},
+  garland:{n:'Garland',pal:[RED,GRN,GOLD,WHT],f:(t,i)=>{const p=[RED,GRN,GOLD,WHT],x=t/4+i,n=Math.floor(x),k=Math.max(0,(x-n-.6)/.4);return mix(p[n%4],p[(n+1)%4],k*k*(3-2*k))}},
+  fire:   {n:'Fireplace',pal:[[255,60,0],GOLD],f:(t,i)=>{const s=FL[i]||(FL[i]={v:.8,g:.8});if(Math.random()<.18)s.g=.45+Math.random()*.55;s.v+=(s.g-s.v)*.35;return mix([255,55,0],[255,120,10],s.v).map(c=>c*(.55+.45*s.v))}},
+  twinkle:{n:'Warm twinkle',pal:[WARM,GOLD],f:(t,i)=>{const s=FL[i]||(FL[i]={v:1,g:1});if(s.g===1&&Math.random()<.02)s.g=.25;if(s.v<.3)s.g=1;s.v+=(s.g-s.v)*.25;return WARM.map(c=>c*s.v)}},
+  snow:   {n:'Snowy night',pal:[ICE,WHT],f:(t,i)=>mix(ICE,WHT,wave(t/20+i/3))},
+};
+const cssC=c=>typeof c==='string'?c:`rgb(${c})`;
+$('live').innerHTML=Object.entries(LIVE).map(([k,v])=>`<button data-l="${k}" style="--g:linear-gradient(90deg,${v.pal.map(cssC).join(',')})"><i></i>${v.n}</button>`).join('');
+let timer=null,t0=0,lock=null,liveKey=null;
+function stopLive(){clearInterval(timer);timer=null;liveKey=null;
+  [...$('live').children].forEach(b=>b.classList.remove('on'));try{lock&&lock.release();lock=null}catch(e){}}
+function startLive(k){
+  stopLive();liveKey=k;look={type:'live'};t0=performance.now();FL.length=0;
+  [...$('live').children].forEach(b=>b.classList.toggle('on',b.dataset.l===k));
+  const tick=()=>{if(!S.on)return;const t=(performance.now()-t0)/1000;
+    L.forEach((l,i)=>{const[r,g,b]=LIVE[k].f(t,i).map(c=>Math.round(Math.max(0,Math.min(255,c))));qPush(l,'c',fr().rgb(r,g,b))})};
+  timer=setInterval(tick,120);tick();
+  try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(x=>lock=x).catch(()=>{})}catch(e){}
+}
+$('live').onclick=e=>{const b=e.target.closest('[data-l]');if(b)startLive(b.dataset.l)};
+$('loop').oninput=e=>{S.loop=+e.target.value;$('loopV').textContent=fmt(loopSec());save()};
+const fmt=s=>s<60?s+' s':Math.floor(s/60)+' min'+(s%60?' '+s%60+' s':'');
+
+/* ---------- tabs & settings ---------- */
+function showTab(t){S.tab=t;['color','fx','live','more'].forEach(k=>$('p-'+k).hidden=k!==t);
+  [...$('tabs').children].forEach(b=>b.classList.toggle('on',b.dataset.t===t));if(t==='color')drawWheel();save()}
+$('tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(b)showTab(b.dataset.t)};
+$('kind').onchange=e=>{S.kind=e.target.value;save();replay()};
+
+/* ---------- start ---------- */
+$('bri').value=S.v;$('briV').textContent=S.v+'%';$('sat').value=S.s;$('satV').textContent=S.s+'%';
+$('spd').value=S.spd;$('spdV').textContent=S.spd;$('loop').value=S.loop;$('loopV').textContent=fmt(loopSec());
+$('mirror').checked=S.mirror;$('kind').value=S.kind;$('power').classList.toggle('on',S.on);
+drawBuilder();drawPresets();showTab(S.tab||'color');
+if(!navigator.bluetooth)$('status').textContent='Open this page in Bluefy to connect';else reconnectSaved();
 }
 </script>
 </body>

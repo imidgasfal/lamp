@@ -113,7 +113,8 @@ function sendColor(){
   const[r,g,b]=hsv(S.h,S.s,S.v);
   send(P[S.proto].color(r,g,b));
 }
-const SVC=[0xfff0,0xffe0,0xffd5,0xffd0];
+const U=h=>'0000'+h+'-0000-1000-8000-00805f9b34fb';
+const SVC=['fff0','ffe0','ffd5','ffd0'].map(U);
 const NAMES=['ELK','MELK','duoCo','DUOCO','LEDBLE','LEDnet','Triones','QHM','BLE','SP','Dream'];
 async function connect(all){
   if(!navigator.bluetooth){$('status').textContent='No Web Bluetooth here — open this page in Bluefy';return}
@@ -122,15 +123,15 @@ async function connect(all){
     try{const a=await navigator.bluetooth.getAvailability();log('bluetooth available: '+a)}catch(e){}
     $('status').textContent='Pick your lamp…';
     const opts=all?{acceptAllDevices:true,optionalServices:SVC}
-      :{filters:[...NAMES.map(n=>({namePrefix:n})),...SVC.map(s=>({services:[s]}))],optionalServices:SVC};
+      :{filters:NAMES.map(n=>({namePrefix:n})),optionalServices:SVC};
     dev=await navigator.bluetooth.requestDevice(opts);
     log('picked: '+(dev.name||'(no name)'));
     dev.addEventListener('gattserverdisconnected',()=>{ch=null;$('status').textContent='Disconnected';$('connect').textContent='Connect';$('connect').classList.remove('on')});
     $('status').textContent='Connecting…';
     const srv=await dev.gatt.connect();
-    const tries=[[0xfff0,0xfff3],[0xffe0,0xffe1],[0xffd5,0xffd9]];
+    const tries=[['fff0','fff3'],['ffe0','ffe1'],['ffd5','ffd9']].map(([a,b])=>[U(a),U(b)]);
     for(const[s,c]of tries){
-      try{ch=await(await srv.getPrimaryService(s)).getCharacteristic(c);log('using service '+s.toString(16)+' / char '+c.toString(16));break}catch(e){}
+      try{ch=await(await srv.getPrimaryService(s)).getCharacteristic(c);log('using service '+s.slice(4,8)+' / char '+c.slice(4,8));break}catch(e){}
     }
     if(!ch){
       try{

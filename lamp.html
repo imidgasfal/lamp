@@ -11,6 +11,7 @@
 body{background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,system-ui,sans-serif;padding:max(16px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));max-width:480px;margin:0 auto}
 header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
 h1{font-size:20px;font-weight:700}
+h2{font-size:17px;font-weight:650;margin-bottom:4px}
 #status{font-size:13px;color:var(--dim)}
 button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 16px;cursor:pointer}
 button.on{background:var(--acc);color:#0d0f14;border-color:var(--acc);font-weight:600}
@@ -65,6 +66,22 @@ select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:
 </div>
 
 <div class="card">
+  <h2>Lamp-run fade</h2>
+  <p class="small">Runs inside the lamps, so it keeps going with your phone locked or Bluefy closed. All connected lamps start together.</p>
+  <label>Effect</label>
+  <select id="fx">
+    <option value="138">Smooth fade · 7 colours</option>
+    <option value="137">Smooth fade · red, green, blue</option>
+    <option value="136">Jump · 7 colours</option>
+    <option value="135">Jump · red, green, blue</option>
+  </select>
+  <label>Lamp speed <span class="val" id="fxSpdV"></span></label>
+  <input type="range" id="fxSpd" min="0" max="100">
+  <button id="autoGo" style="width:100%;margin-top:12px">Start lamp-run fade</button>
+  <p class="small" style="margin-top:8px">Lamps keep their own time, so after a few hours they may drift apart: tap the button again to line them up. Brightness slider still works while it runs.</p>
+</div>
+
+<div class="card">
   <label style="margin-top:0">Protocol variant</label>
   <select id="proto">
     <option value="A">A — 7E 00 05 03 … (most ELK-BLEDOM)</option>
@@ -79,9 +96,9 @@ select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:
 <script>
 {
 const $=id=>document.getElementById(id);
-const S={h:90,s:100,v:100,on:true,mode:'wheel',spd:40,proto:'A'};
+const S={h:90,s:100,v:100,on:true,mode:'wheel',spd:40,proto:'A',fx:0x8a,fxSpd:30};
 try{Object.assign(S,JSON.parse(localStorage.getItem('lamp')||'{}'))}catch(e){}
-S.mode='wheel';
+S.mode='wheel';if(![0x8a,0x89,0x88,0x87].includes(S.fx))S.fx=0x8a;
 const save=()=>{try{localStorage.setItem('lamp',JSON.stringify(S))}catch(e){}};
 let logged=false;
 const log=m=>{const l=$('log');if(!logged){l.textContent='';logged=true}l.textContent=(m+'\n'+l.textContent).slice(0,2000)};
@@ -94,13 +111,15 @@ function hsv(h,s,v){s/=100;v/=100;const f=n=>{const k=(n+h/60)%6;return Math.rou
 /* ---------- BLE ---------- */
 const hex=a=>a.map(b=>b.toString(16).padStart(2,'0')).join(' ').toUpperCase();
 const P={
-  A:{color:(r,g,b)=>[0x7e,0,5,3,r,g,b,0,0xef],on:[0x7e,0,4,0xf0,0,1,0xff,0,0xef],off:[0x7e,0,4,0,0,0,0xff,0,0xef]},
-  B:{color:(r,g,b)=>[0x7e,7,5,3,r,g,b,0x10,0xef],on:[0x7e,4,4,0xf0,0,1,0xff,0,0xef],off:[0x7e,4,4,0,0,0,0xff,0,0xef]}
+  A:{color:(r,g,b)=>[0x7e,0,5,3,r,g,b,0,0xef],on:[0x7e,0,4,0xf0,0,1,0xff,0,0xef],off:[0x7e,0,4,0,0,0,0xff,0,0xef],
+     fx:m=>[0x7e,0,3,m,3,0,0,0,0xef],spd:v=>[0x7e,0,2,v,0,0,0,0,0xef],bri:v=>[0x7e,0,1,v,0,0,0,0,0xef]},
+  B:{color:(r,g,b)=>[0x7e,7,5,3,r,g,b,0x10,0xef],on:[0x7e,4,4,0xf0,0,1,0xff,0,0xef],off:[0x7e,4,4,0,0,0,0xff,0,0xef],
+     fx:m=>[0x7e,7,3,m,3,0xff,0xff,0,0xef],spd:v=>[0x7e,4,2,v,0xff,0xff,0xff,0,0xef],bri:v=>[0x7e,4,1,v,1,0xff,0xff,0,0xef]}
 };
-const L=[]; // connected lamps: {dev,ch,busy,pending}
+const L=[]; // connected lamps: {dev,ch,busy,q}
 async function pump(l){
-  if(l.busy||!l.ch||!l.pending)return;
-  l.busy=true;const bytes=l.pending;l.pending=null;
+  if(l.busy||!l.ch||!l.q.length)return;
+  l.busy=true;const bytes=l.q.shift().b;
   try{
     const d=new Uint8Array(bytes);
     if(l.ch.properties.writeWithoutResponse&&l.ch.writeValueWithoutResponse)await l.ch.writeValueWithoutResponse(d);
@@ -108,9 +127,11 @@ async function pump(l){
   }catch(e){log((l.dev.name||'lamp')+' write failed: '+e.message)}
   setTimeout(()=>{l.busy=false;pump(l)},40);
 }
-const send=b=>{for(const l of L){l.pending=b;pump(l)}};
+// each command type keeps only its newest value, so dragging never builds a backlog
+const qPush=(l,t,b)=>{l.q=l.q.filter(x=>x.t!==t);l.q.push({t,b});pump(l)};
+const send=(b,t='c')=>{for(const l of L)qPush(l,t,b)};
 function sendColor(){
-  if(!S.on)return;
+  if(!S.on||S.mode==='auto')return;
   const[r,g,b]=hsv(S.h,S.s,S.v);
   send(P[S.proto].color(r,g,b));
 }
@@ -153,12 +174,12 @@ async function connect(all){
     const srv=await dev.gatt.connect();
     const ch=await findChar(srv);
     if(!ch)throw new Error('no writable characteristic found');
-    const l={dev,ch,busy:false,pending:null};L.push(l);
+    const l={dev,ch,busy:false,q:[]};L.push(l);
     dev.addEventListener('gattserverdisconnected',()=>{const i=L.indexOf(l);if(i>=0)L.splice(i,1);log((dev.name||'lamp')+' disconnected');showStatus()});
     showStatus();
     // bring the new lamp in line with the others
-    l.pending=S.on?P[S.proto].on:P[S.proto].off;pump(l);
-    setTimeout(sendColor,150);
+    qPush(l,'p',S.on?P[S.proto].on:P[S.proto].off);
+    if(S.mode==='auto')startAuto();else{qPush(l,'bri',P[S.proto].bri(100));setTimeout(sendColor,150)}
   }catch(e){
     const msg=(e&&(e.name||'Error'))+': '+(e&&e.message||String(e)||'no details');
     log(msg);showStatus();if(!L.length)$('status').textContent='Not connected — '+msg;
@@ -211,19 +232,28 @@ const fmt=s=>s<60?s+' s':Math.floor(s/60)+' min'+(s%60?' '+s%60+' s':'');
 function sync(){
   $('sat').value=S.s;$('bri').value=S.v;$('spd').value=S.spd;$('proto').value=S.proto;
   $('satV').textContent=S.s+'%';$('briV').textContent=S.v+'%';$('spdV').textContent=fmt(loopSec());
-  $('power').classList.toggle('on',S.on);place();
+  $('power').classList.toggle('on',S.on);$('fx').value=S.fx;$('fxSpd').value=S.fxSpd;$('fxSpdV').textContent=S.fxSpd;place();
 }
 $('sat').oninput=e=>{S.s=+e.target.value;sync();sendColor();save()};
-$('bri').oninput=e=>{S.v=+e.target.value;sync();sendColor();save()};
+$('bri').oninput=e=>{S.v=+e.target.value;sync();if(S.mode==='auto')send(P[S.proto].bri(S.v),'bri');else sendColor();save()};
 $('spd').oninput=e=>{S.spd=+e.target.value;sync();save()};
-$('proto').onchange=e=>{S.proto=e.target.value;save();send(P[S.proto].on);setTimeout(sendColor,120)};
-$('power').onclick=()=>{S.on=!S.on;send(S.on?P[S.proto].on:P[S.proto].off);if(S.on)setTimeout(sendColor,120);sync();save()};
+$('proto').onchange=e=>{S.proto=e.target.value;save();send(P[S.proto].on,'p');S.mode==='auto'?startAuto():setTimeout(sendColor,120)};
+$('power').onclick=()=>{S.on=!S.on;send(S.on?P[S.proto].on:P[S.proto].off,'p');if(S.on)S.mode==='auto'?startAuto():setTimeout(sendColor,120);sync();save()};
 
 /* ---------- slow flow ---------- */
 let timer=null,last=0,lock=null;
+function startAuto(){
+  if(!S.on)return;
+  // one burst to every lamp at the same moment: brightness, speed, then the effect itself
+  send(P[S.proto].bri(S.v),'bri');send(P[S.proto].spd(S.fxSpd),'spd');send(P[S.proto].fx(S.fx),'fx');
+  log('lamp-run fade started on '+L.length+' lamp'+(L.length===1?'':'s'));
+}
 function setMode(m){
+  const was=S.mode;
   S.mode=m;$('modeWheel').classList.toggle('on',m==='wheel');$('modeFlow').classList.toggle('on',m==='flow');
+  $('autoGo').classList.toggle('on',m==='auto');$('autoGo').textContent=m==='auto'?'Running on lamps · tap to resync':'Start lamp-run fade';
   clearInterval(timer);timer=null;
+  if(was==='auto'&&m!=='auto')send(P[S.proto].bri(100),'bri'); // hand brightness back to the colour values
   if(m==='flow'){
     last=performance.now();
     timer=setInterval(()=>{
@@ -233,8 +263,11 @@ function setMode(m){
     try{navigator.wakeLock?.request('screen').then(l=>lock=l).catch(()=>{})}catch(e){}
   }else{try{lock?.release();lock=null}catch(e){}}
 }
-$('modeWheel').onclick=()=>setMode('wheel');
+$('modeWheel').onclick=()=>{setMode('wheel');sendColor()};
 $('modeFlow').onclick=()=>setMode('flow');
+$('autoGo').onclick=()=>{setMode('auto');startAuto();save()};
+$('fx').onchange=e=>{S.fx=+e.target.value;save();if(S.mode==='auto')send(P[S.proto].fx(S.fx),'fx')};
+$('fxSpd').oninput=e=>{S.fxSpd=+e.target.value;$('fxSpdV').textContent=S.fxSpd;save();if(S.mode==='auto')send(P[S.proto].spd(S.fxSpd),'spd')};
 setInterval(save,5000);
 
 sync();

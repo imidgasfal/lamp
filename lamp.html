@@ -27,6 +27,7 @@ input[type=range]{width:100%;height:32px;accent-color:var(--acc)}
 .sw{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:12px}
 .sw button{padding:0;min-height:40px;border-radius:10px;border:0}
 .val{float:right;color:var(--ink)}
+#lamps{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chip{font-size:12px;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:2px 10px;color:var(--acc)}
 .small{font-size:13px;color:var(--dim)}
 #log{font:13px/1.4 ui-monospace,monospace;color:#ffd479;background:var(--bg);border-radius:10px;padding:10px;min-height:44px;white-space:pre-wrap;max-height:120px;overflow:auto}
 select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 10px;width:100%}
@@ -35,7 +36,7 @@ select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:
 </head>
 <body>
 <header>
-  <div><h1>Lamp</h1><div id="status">Not connected</div></div>
+  <div><h1>Lamps</h1><div id="status">Not connected</div><div id="lamps"></div></div>
   <button id="connect">Connect</button>
 </header>
 
@@ -69,7 +70,7 @@ select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:
     <option value="A">A — 7E 00 05 03 … (most ELK-BLEDOM)</option>
     <option value="B">B — 7E 07 05 03 … 10 EF (newer firmware)</option>
   </select>
-  <p class="small" style="margin-top:8px">If colours don't change after connecting, switch to B. Close the duoCo app fully first: the controller takes one connection at a time.</p>
+  <p class="small" style="margin-top:8px">If colours don't change after connecting, switch to B. Close the duoCo app fully first: each controller takes one connection at a time. Two lamps? Tap Connect, pick one, then tap + Add lamp and pick the other.</p>
   <button id="connectAll" style="width:100%;margin-top:12px">Lamp not in the list? Show all devices</button>
   <label>Log</label>
   <div id="log">(empty — tap Connect)</div>
@@ -91,66 +92,76 @@ window.addEventListener('unhandledrejection',e=>log('rejected: '+(e.reason&&e.re
 function hsv(h,s,v){s/=100;v/=100;const f=n=>{const k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(0,Math.min(k,4-k,1))))};return[f(5),f(3),f(1)]}
 
 /* ---------- BLE ---------- */
-let dev=null,ch=null,busy=false,pending=null;
 const hex=a=>a.map(b=>b.toString(16).padStart(2,'0')).join(' ').toUpperCase();
 const P={
   A:{color:(r,g,b)=>[0x7e,0,5,3,r,g,b,0,0xef],on:[0x7e,0,4,0xf0,0,1,0xff,0,0xef],off:[0x7e,0,4,0,0,0,0xff,0,0xef]},
   B:{color:(r,g,b)=>[0x7e,7,5,3,r,g,b,0x10,0xef],on:[0x7e,4,4,0xf0,0,1,0xff,0,0xef],off:[0x7e,4,4,0,0,0,0xff,0,0xef]}
 };
-async function pump(){
-  if(busy||!ch||!pending)return;
-  busy=true;const bytes=pending;pending=null;
+const L=[]; // connected lamps: {dev,ch,busy,pending}
+async function pump(l){
+  if(l.busy||!l.ch||!l.pending)return;
+  l.busy=true;const bytes=l.pending;l.pending=null;
   try{
     const d=new Uint8Array(bytes);
-    if(ch.properties.writeWithoutResponse&&ch.writeValueWithoutResponse)await ch.writeValueWithoutResponse(d);
-    else await ch.writeValue(d);
-  }catch(e){log('write failed: '+e.message)}
-  setTimeout(()=>{busy=false;pump()},40);
+    if(l.ch.properties.writeWithoutResponse&&l.ch.writeValueWithoutResponse)await l.ch.writeValueWithoutResponse(d);
+    else await l.ch.writeValue(d);
+  }catch(e){log((l.dev.name||'lamp')+' write failed: '+e.message)}
+  setTimeout(()=>{l.busy=false;pump(l)},40);
 }
-const send=b=>{pending=b;pump()};
+const send=b=>{for(const l of L){l.pending=b;pump(l)}};
 function sendColor(){
   if(!S.on)return;
   const[r,g,b]=hsv(S.h,S.s,S.v);
   send(P[S.proto].color(r,g,b));
 }
+function showStatus(){
+  const n=L.length;
+  $('status').textContent=n?`${n} lamp${n>1?'s':''} connected · synced`:'Not connected';
+  $('connect').textContent=n?'+ Add lamp':'Connect';
+  $('connect').classList.toggle('on',n>0);
+  $('lamps').innerHTML=L.map((l,i)=>`<span class="chip">${esc(l.dev.name||'Lamp '+(i+1))}</span>`).join('');
+}
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const U=h=>'0000'+h+'-0000-1000-8000-00805f9b34fb';
 const SVC=['fff0','ffe0','ffd5','ffd0'].map(U);
 const NAMES=['ELK','MELK','duoCo','DUOCO','LEDBLE','LEDnet','Triones','QHM','BLE','SP','Dream'];
+async function findChar(srv){
+  const tries=[['fff0','fff3'],['ffe0','ffe1'],['ffd5','ffd9']].map(([a,b])=>[U(a),U(b)]);
+  for(const[s,c]of tries){
+    try{const ch=await(await srv.getPrimaryService(s)).getCharacteristic(c);log('using service '+s.slice(4,8)+' / char '+c.slice(4,8));return ch}catch(e){}
+  }
+  try{
+    for(const s of await srv.getPrimaryServices()){
+      const cs=await s.getCharacteristics();
+      log('service '+s.uuid+': '+cs.map(c=>c.uuid.slice(4,8)+(c.properties.write||c.properties.writeWithoutResponse?'(w)':'')).join(', '));
+      const w=cs.find(c=>c.properties.writeWithoutResponse||c.properties.write);if(w)return w;
+    }
+  }catch(e){log('service scan: '+e.name+' '+e.message)}
+  return null;
+}
 async function connect(all){
   if(!navigator.bluetooth){$('status').textContent='No Web Bluetooth here — open this page in Bluefy';return}
   log('tap: '+(all?'show all':'connect'));
   try{
-    try{const a=await navigator.bluetooth.getAvailability();log('bluetooth available: '+a)}catch(e){}
-    $('status').textContent='Pick your lamp…';
+    $('status').textContent='Pick a lamp…';
     const opts=all?{acceptAllDevices:true,optionalServices:SVC}
       :{filters:NAMES.map(n=>({namePrefix:n})),optionalServices:SVC};
-    dev=await navigator.bluetooth.requestDevice(opts);
-    log('picked: '+(dev.name||'(no name)'));
-    dev.addEventListener('gattserverdisconnected',()=>{ch=null;$('status').textContent='Disconnected';$('connect').textContent='Connect';$('connect').classList.remove('on')});
+    const dev=await navigator.bluetooth.requestDevice(opts);
+    log('picked: '+(dev.name||'(no name)')+' '+dev.id);
+    if(L.some(l=>l.dev.id===dev.id)){log('already connected — pick the other lamp');showStatus();return}
     $('status').textContent='Connecting…';
     const srv=await dev.gatt.connect();
-    const tries=[['fff0','fff3'],['ffe0','ffe1'],['ffd5','ffd9']].map(([a,b])=>[U(a),U(b)]);
-    for(const[s,c]of tries){
-      try{ch=await(await srv.getPrimaryService(s)).getCharacteristic(c);log('using service '+s.slice(4,8)+' / char '+c.slice(4,8));break}catch(e){}
-    }
-    if(!ch){
-      try{
-        const all=await srv.getPrimaryServices();
-        for(const s of all){
-          const cs=await s.getCharacteristics();
-          log('service '+s.uuid+': '+cs.map(c=>c.uuid.slice(4,8)+(c.properties.write||c.properties.writeWithoutResponse?'(w)':'')).join(', '));
-          if(!ch)ch=cs.find(c=>c.properties.writeWithoutResponse||c.properties.write)||null;
-        }
-      }catch(e){log('service scan: '+e.name+' '+e.message)}
-    }
+    const ch=await findChar(srv);
     if(!ch)throw new Error('no writable characteristic found');
-    log('writing to '+ch.uuid);
-    $('status').textContent='Connected: '+(dev.name||'lamp');
-    $('connect').textContent='Connected';$('connect').classList.add('on');
-    send(P[S.proto].on);setTimeout(sendColor,120);
+    const l={dev,ch,busy:false,pending:null};L.push(l);
+    dev.addEventListener('gattserverdisconnected',()=>{const i=L.indexOf(l);if(i>=0)L.splice(i,1);log((dev.name||'lamp')+' disconnected');showStatus()});
+    showStatus();
+    // bring the new lamp in line with the others
+    l.pending=S.on?P[S.proto].on:P[S.proto].off;pump(l);
+    setTimeout(sendColor,150);
   }catch(e){
     const msg=(e&&(e.name||'Error'))+': '+(e&&e.message||String(e)||'no details');
-    $('status').textContent='Not connected — '+msg;log(msg);
+    log(msg);showStatus();if(!L.length)$('status').textContent='Not connected — '+msg;
   }
 }
 $('connect').onclick=()=>connect(false);

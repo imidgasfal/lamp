@@ -128,6 +128,25 @@ header .row{gap:6px}header .row>button{flex:none;padding:0 11px;min-width:44px}
 .live button{display:flex;align-items:center;gap:10px;text-align:left;padding:0 12px;white-space:normal;line-height:1.2}
 .live i{flex:none;width:22px;height:22px;border-radius:50%;background:var(--g);box-shadow:0 0 0 1px #fff3}
 </style>
+<style>
+#p-wind{background:linear-gradient(160deg,#2a1206,#171a22 70%);border-color:#4a2410}
+#wdBar{height:8px;border-radius:4px;background:#2a2f3a;overflow:hidden;margin-top:12px}
+#wdBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff7a1a,#ff1a00)}
+#wdGo.on{background:#ff5a1a;border-color:#ff5a1a;color:#140600}
+</style>
+<section id="p-wind" class="card" hidden>
+  <h2>Wind down</h2>
+  <p class="small">Starts warm amber, slowly turns deep red and dims, then switches the lamps off. No blue light, so it is easy on your sleep.</p>
+  <label>Turn off after <span class="val" id="wdMinV"></span></label>
+  <input type="range" id="wdMin" min="10" max="120" step="5">
+  <label>Start brightness <span class="val" id="wdBriV"></span></label>
+  <input type="range" id="wdBri" min="5" max="60">
+  <label style="display:flex;align-items:center;gap:10px;color:var(--ink);font-size:15px;margin-top:10px"><input type="checkbox" id="wdLamp" style="width:20px;height:20px;accent-color:#ff5a1a"> Lamps switch themselves off on time, even if the phone locks</label>
+  <button id="wdGo" style="width:100%;margin-top:12px">Start wind down</button>
+  <div id="wdBar" aria-hidden="true"><i></i></div>
+  <p class="small" id="wdStat" style="margin-top:6px">Not running</p>
+</section>
+
 <section id="p-seq" class="card" hidden>
   <h2>Your colour sequence</h2>
   <p class="small">Pick up to 8 colours in order. Tap a square to change its colour, arrows to move it. Each lamp shows one colour at a time and walks through your list.</p>
@@ -195,7 +214,9 @@ function hsv(h,s,v){s/=100;v/=100;const f=n=>{const k=(n+h/60)%6;return Math.rou
 const F={
   melk:{pow:o=>[0x7e,4,4,o,0,o,0xff,0,0xef], bri:p=>[0x7e,4,1,p,0,0xff,0xff,0,0xef],
         rgb:(r,g,b)=>[0x7e,7,5,3,r,g,b,0x10,0xef], mode:m=>[0x7e,5,3,m,6,0xff,0xff,0,0xef],
-        spd:p=>[0x7e,4,2,p,0xff,0xff,0xff,0,0xef], scene:i=>[0x7e,5,0x31,i,7,0xff,0xff,1,0xef]},
+        spd:p=>[0x7e,4,2,p,0xff,0xff,0xff,0,0xef], scene:i=>[0x7e,5,0x31,i,7,0xff,0xff,1,0xef],
+        clock:d=>[0x7e,7,0x83,d.getHours(),d.getMinutes(),d.getSeconds(),d.getDay(),0xff,0xef],
+        alarm:(d,on)=>[0x7e,8,0x82,d.getHours(),d.getMinutes(),d.getSeconds(),1,on?0xff:0x7f,0xef]},
   elk: {pow:o=>o?[0x7e,0,4,0xf0,0,1,0xff,0,0xef]:[0x7e,0,4,0,0,0,0xff,0,0xef], bri:p=>[0x7e,0,1,p,0,0,0,0,0xef],
         rgb:(r,g,b)=>[0x7e,0,5,3,r,g,b,0,0xef]}
 };
@@ -243,6 +264,9 @@ async function attach(dev){
     log((dev.name||'lamp')+' disconnected, retrying in 3 s');showStatus();
     setTimeout(()=>attach(dev).then(showStatus).catch(e=>log('retry failed: '+errMsg(e))),3000)})}
   log('connected '+(dev.name||dev.id));showStatus();
+  if(S.kind==='melk'&&S.wdEnd){const end=new Date(S.wdEnd);
+    if(Date.now()>S.wdEnd)qPush(l,'a',fr().alarm(end,false));       // expired: switch the alarm off
+    else{qPush(l,'t',fr().clock(new Date()));qPush(l,'a',fr().alarm(end,true))}}  // still pending: arm this lamp too
   replay();                                         // bring the new lamp in line with the others
 }
 async function connect(all){
@@ -294,7 +318,8 @@ function place(){
   $('core').style.color=(r*.3+g*.59+b*.11)>140?'#000a':'#fffa';$('core').textContent=`${r} ${g} ${b}`;
 }
 function pick(e){const b=wh.getBoundingClientRect();S.h=(Math.atan2(e.clientY-b.top-b.height/2,e.clientX-b.left-b.width/2)*180/Math.PI+90+360)%360;setColor()}
-function setColor(){stopLive();look={type:'color'};place();sendColor()}
+function ensureOn(){if(!S.on){S.on=true;$('power').classList.add('on');send('p',fr().pow(1));send('bri',fr().bri(S.v))}}
+function setColor(){stopLive();ensureOn();look={type:'color'};place();sendColor()}
 let drag=false;
 wh.addEventListener('pointerdown',e=>{drag=true;wh.setPointerCapture(e.pointerId);pick(e)});
 wh.addEventListener('pointermove',e=>{if(drag)pick(e)});
@@ -359,7 +384,7 @@ function drawBuilder(){
 }
 function playMode(id,back,dir,rec=true){
   if(S.kind!=='melk'){log('effects need a duoCo StripX lamp');return}
-  stopLive();look={type:'mode',id,back,dir};
+  stopLive();ensureOn();look={type:'mode',id,back,dir};
   send('spd',fr().spd(S.spd));
   L.forEach((l,i)=>{const d=back?(dir^(S.mirror&&i%2?1:0)):0;qPush(l,'c',fr().mode(id+d))});
   if(rec)save();
@@ -403,7 +428,7 @@ const order=[...FIRST,...SCENES.map((_,i)=>i+1).filter(i=>!FIRST.includes(i))];
 $('scenes').innerHTML=order.map(i=>`<button data-s="${i}" style="padding:0 6px;white-space:normal;line-height:1.15;font-size:14px">${SCENES[i-1]}</button>`).join('');
 function playScene(id,rec=true){
   if(S.kind!=='melk'){log('scenes need a duoCo StripX lamp');return}
-  stopLive();look={type:'scene',id};send('c',fr().scene(id));
+  stopLive();ensureOn();look={type:'scene',id};send('c',fr().scene(id));
   [...$('scenes').children].forEach(b=>b.classList.toggle('on',+b.dataset.s===id));
   if(rec)save();
 }
@@ -426,14 +451,14 @@ const LIVE={
 const cssC=c=>typeof c==='string'?c:`rgb(${c})`;
 $('live').innerHTML=Object.entries(LIVE).map(([k,v])=>`<button data-l="${k}" style="--g:linear-gradient(90deg,${v.pal.map(cssC).join(',')})"><i></i>${v.n}</button>`).join('');
 let timer=null,t0=0,lock=null,liveKey=null;
-function stopLive(){clearInterval(timer);timer=null;liveKey=null;
+function stopLive(){clearInterval(timer);timer=null;liveKey=null;if(wind)stopWind();
   [...$('live').children].forEach(b=>b.classList.remove('on'));liveButtons();try{lock&&lock.release();lock=null}catch(e){}}
 function liveButtons(){
   $('gradGo').classList.toggle('on',liveKey==='rainbow');$('gradGo').textContent=liveKey==='rainbow'?'Slow gradient running · tap to stop':'Start slow gradient';
   $('seqGo').classList.toggle('on',liveKey==='seq');$('seqGo').textContent=liveKey==='seq'?'Playing · tap to stop':'Play my sequence';
 }
 function startLive(k){
-  stopLive();liveKey=k;look={type:'live'};t0=performance.now();FL.length=0;
+  stopLive();ensureOn();liveKey=k;look={type:'live'};t0=performance.now();FL.length=0;
   [...$('live').children].forEach(b=>b.classList.toggle('on',b.dataset.l===k));liveButtons();
   const tick=()=>{if(!S.on)return;const t=(performance.now()-t0)/1000;
     L.forEach((l,i)=>{const[r,g,b]=LIVE[k].f(t,i).map(c=>Math.round(Math.max(0,Math.min(255,c))));qPush(l,'c',fr().rgb(r,g,b))})};
@@ -472,8 +497,52 @@ $('seqGo').onclick=()=>{if(liveKey==='seq'){stopLive();setColor()}else startLive
 $('loop').oninput=e=>{S.loop=+e.target.value;$('loopV').textContent=fmt(loopSec());save()};
 const fmt=s=>s<60?s+' s':Math.floor(s/60)+' min'+(s%60?' '+s%60+' s':'');
 
+/* ---------- wind down ---------- */
+if(S.wdMin==null)S.wdMin=60;if(S.wdBri==null)S.wdBri=30;if(S.wdLamp==null)S.wdLamp=true;
+const AMBER=[255,90,0],DEEP=[255,0,0];
+let wind=null,windTimer=null;
+const hm=d=>d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+function windTick(){
+  if(!wind)return;
+  const now=Date.now(),p=Math.min(1,(now-wind.t0)/(wind.end-wind.t0));
+  $('wdBar').firstChild.style.width=(p*100).toFixed(1)+'%';
+  if(p>=1){send('p',fr().pow(0));S.on=false;$('power').classList.remove('on');stopWind();
+    $('wdStat').textContent='Done · lamps switched off at '+hm(new Date());save();return}
+  const c=mix(AMBER,DEEP,Math.min(1,p/.6)).map(Math.round);
+  const bri=Math.max(1,Math.round(S.wdBri*Math.pow(1-p,1.6)));
+  send('bri',fr().bri(bri));send('c',fr().rgb(...c));
+  const left=Math.ceil((wind.end-now)/60000);
+  $('wdStat').textContent=`Off at ${hm(new Date(wind.end))} · ${left} min left · brightness ${bri}%`;
+}
+function startWind(){
+  stopLive();ensureOn();look={type:'live'};
+  const t0=Date.now(),end=t0+S.wdMin*60000;wind={t0,end};
+  if(S.wdLamp&&S.kind==='melk'){S.wdEnd=end;const d=new Date(end);send('t',fr().clock(new Date()));send('a',fr().alarm(d,true));
+    log('lamp off-timer set for '+hm(d))}
+  else S.wdEnd=null;
+  save();windTick();windTimer=setInterval(windTick,2000);
+  try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(x=>lock=x).catch(()=>{})}catch(e){}
+  wdButtons();
+}
+function stopWind(){clearInterval(windTimer);windTimer=null;wind=null;wdButtons()}
+function cancelWind(){
+  stopWind();
+  if(S.wdEnd&&S.kind==='melk'){send('a',fr().alarm(new Date(S.wdEnd),false));log('lamp off-timer cancelled')}
+  S.wdEnd=null;save();$('wdStat').textContent='Cancelled';$('wdBar').firstChild.style.width='0';
+}
+function wdButtons(){const on=!!wind;$('wdGo').classList.toggle('on',on);$('wdGo').textContent=on?'Winding down · tap to cancel':'Start wind down'}
+$('wdGo').onclick=()=>{wind?cancelWind():startWind()};
+$('wdMin').oninput=e=>{S.wdMin=+e.target.value;$('wdMinV').textContent=S.wdMin+' min';save()};
+$('wdBri').oninput=e=>{S.wdBri=+e.target.value;$('wdBriV').textContent=S.wdBri+'%';save()};
+$('wdLamp').onchange=e=>{S.wdLamp=e.target.checked;save()};
+// after a reload during a wind-down, show the lamp timer that is still pending
+function wdRestore(){
+  $('wdMin').value=S.wdMin;$('wdMinV').textContent=S.wdMin+' min';$('wdBri').value=S.wdBri;$('wdBriV').textContent=S.wdBri+'%';$('wdLamp').checked=S.wdLamp;
+  if(S.wdEnd&&Date.now()<S.wdEnd)$('wdStat').textContent='Lamps set to switch off at '+hm(new Date(S.wdEnd));
+}
+
 /* ---------- tabs & settings ---------- */
-function showTab(t){S.tab=t;['color','fx','live','more'].forEach(k=>$('p-'+k).hidden=k!==t);$('p-seq').hidden=t!=='live';
+function showTab(t){S.tab=t;['color','fx','live','more'].forEach(k=>$('p-'+k).hidden=k!==t);$('p-seq').hidden=t!=='live';$('p-wind').hidden=t!=='live';
   [...$('tabs').children].forEach(b=>b.classList.toggle('on',b.dataset.t===t));if(t==='color')drawWheel();save()}
 $('tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(b)showTab(b.dataset.t)};
 $('kind').onchange=e=>{S.kind=e.target.value;save();replay()};
@@ -483,7 +552,7 @@ $('bri').value=S.v;$('briV').textContent=S.v+'%';$('sat').value=S.s;$('satV').te
 $('spd').value=S.spd;$('spdV').textContent=S.spd;$('loop').value=S.loop;$('loopV').textContent=fmt(loopSec());
 $('mirror').checked=S.mirror;$('kind').value=S.kind;$('power').classList.toggle('on',S.on);
 $('hold').value=S.hold;$('fade').value=S.fade;$('seqOff').checked=S.seqOff;
-drawBuilder();drawPresets();drawSeq();liveButtons();showTab(S.tab||'color');
+drawBuilder();drawPresets();drawSeq();liveButtons();wdRestore();showTab(S.tab||'color');
 if(!navigator.bluetooth)$('status').textContent='Open this page in Bluefy to connect';else reconnectSaved();
 }
 </script>

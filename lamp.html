@@ -38,8 +38,8 @@ header .row{gap:6px}header .row>button{flex:none;padding:0 11px;min-width:44px}
 #status{font-size:13px;color:var(--dim)}
 #lamps{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .chip{font-size:12px;border:1px solid var(--line);border-radius:99px;padding:2px 10px;color:var(--acc)}
-.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px;margin-bottom:10px;position:sticky;top:0;z-index:2}
-.tabs button{border:0;min-height:40px;padding:0 4px;background:none;font-size:15px}
+.tabs{display:grid;grid-template-columns:repeat(5,auto);gap:2px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px;margin-bottom:10px;position:sticky;top:0;z-index:2}
+.tabs button{border:0;min-height:40px;padding:0 4px;background:none;font-size:14.5px}
 .tabs button.on{background:var(--acc)}
 .bribar{display:flex;align-items:center;gap:10px;margin:0 2px 12px}
 .bribar span{font-size:13px;color:var(--dim);width:42px;text-align:right}
@@ -56,6 +56,7 @@ header .row{gap:6px}header .row>button{flex:none;padding:0 11px;min-width:44px}
   <button data-t="color" class="on">Colour</button>
   <button data-t="fx">Effects</button>
   <button data-t="live">Live</button>
+  <button data-t="club">Club</button>
   <button data-t="more">More</button>
 </nav>
 <div class="bribar"><span aria-hidden="true">☀</span><input type="range" id="bri" min="1" max="100" aria-label="Brightness"><span id="briV"></span></div>
@@ -180,6 +181,66 @@ header .row{gap:6px}header .row>button{flex:none;padding:0 11px;min-width:44px}
 </style>
 
 
+<!-- ============ CLUB (strobe + sound) ============ -->
+<style>
+#clStage{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+#clStage i{height:26px;border-radius:8px;background:#05060a;border:1px solid var(--line)}
+#clubLooks button{display:flex;align-items:center;gap:10px;text-align:left;padding:0 12px;white-space:normal;line-height:1.2}
+#clubLooks i{flex:none;width:22px;height:22px;border-radius:6px;background:var(--g);box-shadow:0 0 0 1px #fff3}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.seg button{padding:0 4px;font-size:14.5px}
+.seg.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+#clMeter{position:relative;height:14px;border-radius:7px;background:var(--bg);overflow:hidden;margin-top:12px}
+#clMeter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3b6cff,#fff 60%,#ff2a2a)}
+.chk{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:15px;margin-top:12px}
+.chk input{flex:none;width:20px;height:20px;accent-color:var(--acc)}
+#clMine input{flex:1;height:44px;padding:0;border:1px solid var(--line);border-radius:12px;background:none}
+#clStop{width:100%;margin-top:12px}
+</style>
+<section id="p-club" hidden>
+  <div class="card">
+    <div id="clStage" aria-hidden="true"><i></i><i></i></div>
+    <label style="margin-top:0">Driven by</label>
+    <div class="seg" id="clSrc"><button data-s="clock">Tempo</button><button data-s="music">Music</button><button data-s="lamp">Lamp mic</button></div>
+    <p class="small" id="clHint" style="margin-top:8px"></p>
+    <button id="clStop" hidden>Stop</button>
+  </div>
+  <div class="card" id="clLookCard">
+    <h2>Look</h2>
+    <div class="grid" id="clubLooks"></div>
+    <div id="clMine" class="row" style="margin-top:10px"><input type="color" id="clA" aria-label="My strobe, first colour"><input type="color" id="clB" aria-label="My strobe, second colour"></div>
+    <label>Flash length <span class="val" id="clLenV"></span></label>
+    <input type="range" id="clLen" min="50" max="250" step="10">
+    <p class="small" style="margin-top:8px">Fast flashing can trigger seizures in people with photosensitive epilepsy. Check with guests first.</p>
+  </div>
+  <div class="card" id="clClock">
+    <h2>Tempo</h2>
+    <button id="clTap" style="width:100%;min-height:64px;font-weight:650">Tap to the beat</button>
+    <label>BPM <span class="val" id="clBpmV"></span></label>
+    <input type="range" id="clBpm" min="60" max="180">
+    <label>Flashes per beat</label>
+    <div class="seg four" id="clSub"><button data-v="0.5">½</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="4">4</button></div>
+    <p class="small" id="clRate" style="margin-top:8px"></p>
+  </div>
+  <div class="card" id="clMusic">
+    <h2>Music response</h2>
+    <div id="clMeter" aria-hidden="true"><i></i></div>
+    <p class="small" id="clHear" style="margin-top:6px">Not listening. Tap a look to start.</p>
+    <label>Sensitivity <span class="val" id="clSensV"></span></label>
+    <input type="range" id="clSens" min="0" max="100">
+    <label>React to</label>
+    <div class="seg" id="clBand"><button data-v="bass">Kick</button><button data-v="all">Everything</button><button data-v="high">Hats, claps</button></div>
+    <label class="chk"><input type="checkbox" id="clAuto"> Adapt when the volume changes</label>
+    <label class="chk"><input type="checkbox" id="clDyn"> Quiet parts softer, loud parts harder</label>
+  </div>
+  <div class="card" id="clLamp">
+    <h2>Lamp microphone</h2>
+    <div class="grid" id="clEq"></div>
+    <label>Sensitivity <span class="val" id="clLsV"></span></label>
+    <input type="range" id="clLs" min="0" max="100">
+    <p class="small" style="margin-top:8px">The lamps choose the colours here. Turn sensitivity down if the light stays full on, up if it barely moves.</p>
+  </div>
+</section>
+
 <!-- ============ MORE ============ -->
 <style>
 #log{font:13px/1.4 ui-monospace,monospace;color:#ffd479;background:var(--bg);border-radius:10px;padding:10px;min-height:44px;white-space:pre-wrap;max-height:160px;overflow:auto}
@@ -194,6 +255,7 @@ header .row{gap:6px}header .row>button{flex:none;padding:0 11px;min-width:44px}
     <option value="elk">Classic ELK-BLEDOM strip or bulb</option>
   </select>
   <p class="small" style="margin-top:6px">Effects and scenes are for duoCo StripX lamps. Classic lamps get colour and Live only.</p>
+  <label class="chk"><input type="checkbox" id="clAlt"> Alternative strobe signal (try it if club flashes smear or never go fully dark)</label>
   <h2>Log</h2>
   <div id="log">(empty)</div>
 </section>
@@ -217,6 +279,8 @@ const F={
   melk:{pow:o=>[0x7e,4,4,o,0,o,0xff,0,0xef], bri:p=>[0x7e,4,1,p,0,0xff,0xff,0,0xef],
         rgb:(r,g,b)=>[0x7e,7,5,3,r,g,b,0x10,0xef], mode:m=>[0x7e,5,3,m,6,0xff,0xff,0,0xef],
         spd:p=>[0x7e,4,2,p,0xff,0xff,0xff,0,0xef], scene:i=>[0x7e,5,0x31,i,7,0xff,0xff,1,0xef],
+        micOn:o=>[0x7e,4,7,o,0xff,0xff,0xff,0,0xef], micSens:p=>[0x7e,4,6,p,0xff,0xff,0xff,0,0xef],
+        micEq:i=>[0x7e,7,3,0x80+i,4,0xff,0xff,0,0xef], amp:(r,g,b)=>[0x7e,7,5,3,r,g,b,0x20,0xef],
         clock:d=>[0x7e,7,0x83,d.getHours(),d.getMinutes(),d.getSeconds(),d.getDay(),0xff,0xef],
         alarm:(d,on)=>[0x7e,8,0x82,d.getHours(),d.getMinutes(),d.getSeconds(),1,on?0xff:0x7f,0xef]},
   elk: {pow:o=>o?[0x7e,0,4,0xf0,0,1,0xff,0,0xef]:[0x7e,0,4,0,0,0,0xff,0,0xef], bri:p=>[0x7e,0,1,p,0,0,0,0,0xef],
@@ -293,11 +357,13 @@ $('connect').onclick=()=>connect(false);$('connectAll').onclick=()=>connect(true
 /* ---------- what the lamps are doing: one "look" that can be replayed to any lamp ---------- */
 let look={type:'color'};                            // color | mode | scene | live
 function replay(){
+  L.forEach(l=>l.cl=null);                          // club engine: resend even if the colour is unchanged
   send('p',fr().pow(S.on?1:0));if(!S.on)return;
   send('bri',fr().bri(S.v));
   if(look.type==='color')sendColor();
   else if(look.type==='mode')playMode(look.id,look.back,look.dir,false);
   else if(look.type==='scene')playScene(look.id,false);
+  else if(look.type==='mic')lampMic();
 }
 $('power').onclick=()=>{S.on=!S.on;$('power').classList.toggle('on',S.on);replay();save()};
 $('bri').oninput=e=>{S.v=+e.target.value;$('briV').textContent=S.v+'%';send('bri',fr().bri(S.v));save()};
@@ -460,7 +526,7 @@ const LIVE={
 const cssC=c=>typeof c==='string'?c:`rgb(${c})`;
 $('live').innerHTML=Object.entries(LIVE).map(([k,v])=>`<button data-l="${k}" style="--g:linear-gradient(90deg,${v.pal.map(cssC).join(',')})"><i></i>${v.n}</button>`).join('');
 let timer=null,t0=0,lock=null,liveKey=null;
-function stopLive(){clearInterval(timer);timer=null;liveKey=null;if(wind)stopWind();
+function stopLive(){clearInterval(timer);timer=null;liveKey=null;if(wind)stopWind();if(club||micLook)stopClub();
   [...$('live').children].forEach(b=>b.classList.remove('on'));liveButtons();try{lock&&lock.release();lock=null}catch(e){}}
 function liveButtons(){
   $('gradGo').classList.toggle('on',liveKey==='rainbow');$('gradGo').textContent=liveKey==='rainbow'?'Slow gradient running · tap to stop':'Start slow gradient';
@@ -550,8 +616,154 @@ function wdRestore(){
   if(S.wdEnd&&Date.now()<S.wdEnd)$('wdStat').textContent='Lamps set to switch off at '+hm(new Date(S.wdEnd));
 }
 
+/* ---------- club ---------- */
+S.cl=Object.assign({src:'clock',look:'white',bpm:130,sub:2,len:70,sens:55,band:'bass',auto:true,dyn:true,ref:-30,a:'#ffffff',b:'#ff0000',eq:0,ls:60,alt:false},S.cl||{});
+const C=S.cl,PUR=[150,0,255],LIME=[120,255,0],BLUE=[0,40,255],BLK=[0,0,0],JUMP=[RED,BLUE,WHT,PUR,[0,255,80],[255,0,120]];
+// hit(k,i): colour of flash number k on lamp i. bg: between flashes. end: cut = hard off, fade = dies away, hold = stays until the next hit
+const LOOKS={
+  white:{n:'White strobe',pal:[WHT,BLK],hit:()=>WHT},
+  wr:   {n:'White + red',pal:[WHT,RED],hit:k=>k%2?RED:WHT},
+  red:  {n:'Red strobe',pal:[RED,BLK],hit:()=>RED},
+  ping: {n:'Ping-pong',pal:[BLK,WHT],hit:(k,i)=>(k+i)%2?BLK:WHT,end:'hold'},
+  duel: {n:'Red vs white',pal:[RED,WHT],hit:(k,i)=>(k+i)%2?RED:WHT,end:'hold'},
+  room: {n:'Red room, white hits',pal:[[110,0,0],WHT],hit:()=>WHT,bg:[70,0,0]},
+  pulse:{n:'Red pulse',pal:[RED,[60,0,0]],hit:()=>RED,end:'fade'},
+  ice:  {n:'Blue, white hits',pal:[BLUE,WHT],hit:()=>WHT,bg:[0,12,80]},
+  acid: {n:'Acid',pal:[LIME,PUR],hit:(k,i)=>(k+i)%2?PUR:LIME},
+  jump: {n:'Colour jump',pal:JUMP,hit:(k,i)=>JUMP[(k+i*2)%6],end:'hold'},
+  mine: {n:'My strobe',pal:null,hit:k=>hex2rgb(k%2?C.b:C.a)},
+};
+const MAXHZ=9.4;                                    // Bluetooth cannot deliver clean on/off pairs faster than this
+let club=null,micLook=false,au=null;
+const EQ=['Energy','Rhythm','Spectrum','Rolling','Energy 2','Rhythm 2','Spectrum 2','Rolling 2'];
+const lookCss=l=>{const p=l.pal||[hex2rgb(C.a),hex2rgb(C.b)],n=p.length;return`linear-gradient(90deg,${p.map((c,i)=>`rgb(${c}) ${i*100/n}% ${(i+1)*100/n}%`).join(',')})`};
+$('clubLooks').innerHTML=Object.entries(LOOKS).map(([k,v])=>`<button data-k="${k}"><i></i>${v.n}</button>`).join('');
+$('clEq').innerHTML=EQ.map((n,i)=>`<button data-e="${i}">${n}</button>`).join('');
+
+function effSub(){let s=C.sub;while(C.bpm/60*s>MAXHZ)s/=2;return s}
+/* sound: levels are compared in dB with the recent past, so beats are found at any volume */
+function hear(now,dt){
+  const a=au;if(!a||!a.an)return;
+  a.an.getFloatTimeDomainData(a.tb);let e=0;for(const x of a.tb)e+=x*x;
+  const db=Math.max(-100,10*Math.log10(e/a.tb.length+1e-10));
+  a.an.getFloatFrequencyData(a.fb);
+  const bin=a.ctx.sampleRate/a.an.fftSize,band=(lo,hi)=>{let p=0;for(let i=Math.max(1,Math.round(lo/bin));i<=Math.round(hi/bin)&&i<a.fb.length;i++)p+=Math.pow(10,Math.max(-140,a.fb[i])/10);return 10*Math.log10(p+1e-14)};
+  // reference loudness: jumps up fast, waits 8 s, then follows the volume down
+  if(C.auto){
+    if(db>C.ref){C.ref+=(db-C.ref)*Math.min(1,dt*6);a.pk=now}
+    else if(db>C.ref-3)a.pk=now;
+    else if(now-a.pk>8)C.ref=Math.max(-50,C.ref-dt);
+  }
+  a.env=Math.max(db,(a.env==null?db:a.env)-dt*14);   // holds each peak between beats, so loudness is the kicks and not the gaps
+  const n=Math.max(0,Math.min(1,1-(C.ref-a.env)/20)); // 1 = as loud as this music gets
+  a.n=n;a.en+=(n-a.en)*Math.min(1,dt/(n>a.en?.5:1.2));
+  const thr=9-C.sens*.075;                          // dB above the last second: 9 (deaf) … 1.5 (nervous)
+  let hit=false;
+  for(const[k,lo,hi]of[['bass',40,170],['mid',250,2000],['high',3000,9000]]){
+    const v=band(lo,hi),h=a.h[k];
+    const avg=h.length?h.reduce((x,y)=>x+y,0)/h.length:v;
+    if((C.band==='all'||C.band===k)&&h.length>12&&v>avg+thr&&v>h[h.length-1]+.8)hit=true;
+    h.push(v);if(h.length>45)h.shift();
+  }
+  if(hit&&db>-62&&db>C.ref-34&&now-club.th>.19){fire(now,C.dyn?.3+.7*Math.min(1,a.en*1.25):1);club.echo=C.dyn&&a.en>.72;a.beats++}
+  else if(club.echo&&now-club.th>=.13){club.echo=false;fire(now,1)}   // loud passage: every hit becomes a double flash
+  if(now-a.ui>.1){a.ui=now;$('clMeter').firstChild.style.width=(n*100).toFixed(0)+'%';
+    $('clHear').textContent=a.env<-62?'Listening… too quiet to react':a.en<.4?'Quiet part · soft':a.en<.72?'Medium':'Loud part · full power'}
+}
+function fire(now,amp){club.k++;club.th=now;club.amp=amp}
+function clubTick(){
+  if(!club)return;
+  const now=performance.now()/1000,dt=Math.min(.25,now-club.t);club.t=now;
+  if(!S.on)return;
+  const lk=LOOKS[C.look]||LOOKS.white;let on=C.len/1000,glow=1;
+  if(C.src==='clock'){
+    const sub=effSub(),per=60/C.bpm/sub;club.ph+=dt*C.bpm/60;
+    const k=Math.floor(club.ph*sub+1e-6);
+    if(k!==club.lk){club.lk=k;fire(now-Math.max(0,(club.ph*sub-k)*per),1);club.k=k}
+    on=Math.min(on,per*.5);
+  }else{hear(now,dt);on=Math.min(on,.12);if(C.dyn&&au)glow=.25+.75*au.n}
+  const age=now-club.th,end=lk.end||'cut',bg=(lk.bg||BLK).map(c=>c*glow);
+  for(let i=0;i<Math.max(2,L.length);i++){
+    let c=bg;
+    if(club.k>=0){const h=lk.hit(club.k,i).map(x=>x*club.amp);
+      if(end==='hold')c=C.src==='music'&&age>1.2?h.map(x=>x*Math.max(0,1-(age-1.2))):h;
+      else if(end==='fade'){const q=Math.round(12*Math.exp(-Math.max(0,age-.05)/(on*3)))/12;c=h.map((x,j)=>Math.max(bg[j],x*q))}
+      else if(age<on)c=h}
+    c=c.map(x=>Math.round(Math.max(0,Math.min(255,x))/5)*5);
+    const key=c.join();
+    if(i<2&&club.pv[i]!==key){club.pv[i]=key;$('clStage').children[i].style.background=`rgb(${key})`}
+    const l=L[i];if(!l)continue;
+    const alt=C.alt&&S.kind==='melk';
+    if(l.cl!==key||(alt&&now-l.clT>.08)){l.cl=key;l.clT=now;qPush(l,'c',alt?fr().amp(...c):fr().rgb(...c))}
+  }
+}
+async function openMic(){
+  if(au&&au.an)return true;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){micFail('this browser has no microphone access');return false}
+  const a=au={pk:0,en:0,n:0,ui:0,beats:0,h:{bass:[],mid:[],high:[]}};
+  try{
+    a.ctx=new(window.AudioContext||window.webkitAudioContext)();a.ctx.resume();   // must start inside the tap
+    const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    if(au!==a){st.getTracks().forEach(t=>t.stop());a.ctx.close();return false}    // stopped while the question was open
+    a.st=st;await a.ctx.resume();
+    const an=a.ctx.createAnalyser();an.fftSize=1024;an.smoothingTimeConstant=0;
+    a.src=a.ctx.createMediaStreamSource(st);a.src.connect(an);
+    a.tb=new Float32Array(an.fftSize);a.fb=new Float32Array(an.frequencyBinCount);a.pk=performance.now()/1000;a.an=an;
+    log('microphone on, '+a.ctx.sampleRate+' Hz');return true;
+  }catch(e){if(au===a)closeMic();else try{a.ctx.close()}catch(_){};micFail(errMsg(e));return false}
+}
+function closeMic(){const a=au;au=null;if(!a)return;try{a.st&&a.st.getTracks().forEach(t=>t.stop());a.ctx&&a.ctx.close()}catch(e){}}
+function micFail(m){log('microphone: '+m);$('clHear').textContent='No microphone: allow it for this browser in your phone settings, or use Lamp mic instead.'}
+async function startClub(){
+  stopLive();ensureOn();look={type:'live'};
+  const me=club={t:performance.now()/1000,th:-9,k:-1,lk:-1,ph:0,amp:1,pv:[]};L.forEach(l=>l.cl=null);
+  drawClub();
+  if(C.src==='music'){$('clHear').textContent='Allow the microphone…';const ok=await openMic();if(club!==me)return;if(!ok){const m=$('clHear').textContent;setColor();$('clHear').textContent=m;return}}
+  me.t=performance.now()/1000;timer=setInterval(clubTick,20);clubTick();
+  try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(x=>{if(club===me)lock=x;else x.release()}).catch(()=>{})}catch(e){}
+}
+function lampMic(){
+  if(S.kind!=='melk'){log('the lamp microphone needs a duoCo StripX lamp');return}
+  if(club)stopLive();else{clearInterval(timer);timer=null;liveKey=null;if(wind)stopWind();liveButtons()}
+  ensureOn();look={type:'mic'};micLook=true;
+  send('m',fr().micOn(1));send('c',fr().micEq(C.eq));send('ms',fr().micSens(C.ls));drawClub();save();
+}
+function stopClub(){
+  if(micLook){micLook=false;send('m',fr().micOn&&fr().micOn(0))}
+  club=null;closeMic();save();$('clMeter').firstChild.style.width='0';$('clHear').textContent='Not listening. Tap a look to start.';
+  [...$('clStage').children].forEach(x=>x.style.background='');drawClub();
+}
+const HINT={clock:'Steady flashes at a tempo you set. Keep Bluefy open.',
+  music:'Your phone listens and flashes the lamps on the beat. Play the music from another device and keep the phone near the speaker.',
+  lamp:'Each lamp listens by itself, so the phone can sleep. Tap a mode below.'};
+function drawClub(){
+  const run=!!club||micLook,seg=(id,k,v)=>[...$(id).children].forEach(b=>b.classList.toggle('on',b.dataset[k]===String(v)));
+  seg('clSrc','s',C.src);seg('clSub','v',C.sub);seg('clBand','v',C.band);seg('clubLooks','k',club?C.look:'');seg('clEq','e',micLook?C.eq:'');
+  [...$('clubLooks').children].forEach(b=>b.firstChild.style.setProperty('--g',lookCss(LOOKS[b.dataset.k])));
+  $('clHint').textContent=HINT[C.src];$('clStop').hidden=!run;$('clStage').hidden=C.src==='lamp';$('clStage').style.display=C.src==='lamp'?'none':'';
+  $('clLookCard').hidden=C.src==='lamp';$('clClock').hidden=C.src!=='clock';$('clMusic').hidden=C.src!=='music';$('clLamp').hidden=C.src!=='lamp';
+  $('clMine').style.display=C.look==='mine'?'':'none';
+  for(const[id,v,u]of[['clLen',C.len,' ms'],['clBpm',C.bpm,''],['clSens',C.sens,''],['clLs',C.ls,'']]){$(id).value=v;$(id+'V').textContent=v+u}
+  $('clA').value=C.a;$('clB').value=C.b;$('clAuto').checked=C.auto;$('clDyn').checked=C.dyn;$('clAlt').checked=C.alt;
+  const e=effSub();$('clRate').textContent=(C.bpm/60*e).toFixed(1)+' flashes a second'+(e<C.sub?`. Bluetooth cannot keep up with ${C.sub} per beat at this tempo, so it runs ${e}.`:'');
+}
+const tapOf=(id,k,f)=>$(id).addEventListener('click',e=>{const b=e.target.closest(`[data-${k}]`);if(b){f(b.dataset[k]);drawClub();save()}});
+tapOf('clSrc','s',v=>{if(v===C.src)return;const was=!!club;if(club||micLook){stopLive();if(v==='lamp'||!was)setColor()}C.src=v;if(was&&v!=='lamp')startClub()});
+tapOf('clubLooks','k',v=>{C.look=v;if(!club)startClub()});
+tapOf('clSub','v',v=>{C.sub=+v;if(club)club.lk=-1});
+tapOf('clBand','v',v=>{C.band=v});
+tapOf('clEq','e',v=>{C.eq=+v;lampMic()});
+$('clStop').onclick=()=>setColor();
+for(const[id,k]of[['clLen','len'],['clBpm','bpm'],['clSens','sens'],['clLs','ls']])$(id).oninput=e=>{C[k]=+e.target.value;if(k==='ls'&&micLook)send('ms',fr().micSens(C.ls));drawClub();save()};
+for(const[id,k]of[['clA','a'],['clB','b']])$(id).oninput=e=>{C[k]=e.target.value;drawClub();save()};
+for(const[id,k]of[['clAuto','auto'],['clDyn','dyn'],['clAlt','alt']])$(id).onchange=e=>{C[k]=e.target.checked;save()};
+let taps=[];
+$('clTap').addEventListener('pointerdown',()=>{const n=performance.now()/1000;if(taps.length&&n-taps[taps.length-1]>2)taps=[];taps.push(n);if(taps.length>9)taps.shift();
+  if(taps.length>2){C.bpm=Math.max(60,Math.min(180,Math.round(60*(taps.length-1)/(n-taps[0]))));save()}
+  if(club){club.ph=Math.ceil(club.ph);club.lk=-1}drawClub()});       // the tap is also the downbeat
+
 /* ---------- tabs & settings ---------- */
-function showTab(t){S.tab=t;['color','fx','live','more'].forEach(k=>$('p-'+k).hidden=k!==t);$('p-seq').hidden=t!=='live';$('p-wind').hidden=t!=='live';
+function showTab(t){S.tab=t;['color','fx','live','club','more'].forEach(k=>$('p-'+k).hidden=k!==t);$('p-seq').hidden=t!=='live';$('p-wind').hidden=t!=='live';
   [...$('tabs').children].forEach(b=>b.classList.toggle('on',b.dataset.t===t));if(t==='color')drawWheel();save()}
 $('tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(b)showTab(b.dataset.t)};
 $('kind').onchange=e=>{S.kind=e.target.value;save();replay()};
@@ -561,7 +773,7 @@ $('bri').value=S.v;$('briV').textContent=S.v+'%';$('sat').value=S.s;$('satV').te
 $('spd').value=S.spd;$('spdV').textContent=S.spd;$('loop').value=S.loop;$('loopV').textContent=fmt(loopSec());
 $('mirror').checked=S.mirror;$('kind').value=S.kind;$('power').classList.toggle('on',S.on);
 $('hold').value=S.hold;$('fade').value=S.fade;$('seqOff').checked=S.seqOff;
-drawBuilder();drawPresets();drawSeq();liveButtons();wdRestore();showTab(S.tab||'color');
+drawBuilder();drawPresets();drawSeq();drawClub();liveButtons();wdRestore();showTab(S.tab||'color');
 if(!navigator.bluetooth)$('status').textContent='Open this page in Bluefy to connect';else reconnectSaved();
 }
 </script>

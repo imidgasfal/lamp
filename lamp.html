@@ -200,9 +200,26 @@ header .row{gap:6px}header .row>button{flex:none;padding:0 11px;min-width:44px}
   <div class="card">
     <div id="clStage" aria-hidden="true"><i></i><i></i></div>
     <label style="margin-top:0">Driven by</label>
-    <div class="seg" id="clSrc"><button data-s="clock">Tempo</button><button data-s="music">Music</button><button data-s="lamp">Lamp mic</button></div>
+    <div class="seg" id="clSrc"><button data-s="clock">Tempo</button><button data-s="music">Live mic</button><button data-s="lamp">Lamp mic</button></div>
     <p class="small" id="clHint" style="margin-top:8px"></p>
     <button id="clStop" hidden>Stop</button>
+  </div>
+  <div class="card" id="clMusic">
+    <h2>Live microphone</h2>
+    <button id="clListen" style="width:100%;min-height:56px;font-weight:650">Start listening</button>
+    <div id="clMeter" aria-hidden="true"><i></i></div>
+    <p class="small" id="clHear" style="margin-top:6px">Not listening.</p>
+    <label>Loudness <span class="val" id="clGainV"></span></label>
+    <input type="range" id="clGain" min="0" max="100" style="height:44px">
+    <p class="small">Swipe right to react to quieter sounds, left for loud rooms.</p>
+    <label class="chk"><input type="checkbox" id="clAuto"> Set loudness automatically</label>
+    <label>React to</label>
+    <div class="seg four" id="clBand" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button data-v="level">Any sound, live</button><button data-v="bass">Kick</button><button data-v="all">Every beat</button><button data-v="high">Hats, claps</button></div>
+    <div id="clBeatOpts">
+      <label>Beat sensitivity <span class="val" id="clSensV"></span></label>
+      <input type="range" id="clSens" min="0" max="100">
+      <label class="chk"><input type="checkbox" id="clDyn"> Quiet parts softer, loud parts harder</label>
+    </div>
   </div>
   <div class="card" id="clLookCard">
     <h2>Look</h2>
@@ -220,17 +237,6 @@ header .row{gap:6px}header .row>button{flex:none;padding:0 11px;min-width:44px}
     <label>Flashes per beat</label>
     <div class="seg four" id="clSub"><button data-v="0.5">½</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="4">4</button></div>
     <p class="small" id="clRate" style="margin-top:8px"></p>
-  </div>
-  <div class="card" id="clMusic">
-    <h2>Music response</h2>
-    <div id="clMeter" aria-hidden="true"><i></i></div>
-    <p class="small" id="clHear" style="margin-top:6px">Not listening. Tap a look to start.</p>
-    <label>Sensitivity <span class="val" id="clSensV"></span></label>
-    <input type="range" id="clSens" min="0" max="100">
-    <label>React to</label>
-    <div class="seg" id="clBand"><button data-v="bass">Kick</button><button data-v="all">Everything</button><button data-v="high">Hats, claps</button></div>
-    <label class="chk"><input type="checkbox" id="clAuto"> Adapt when the volume changes</label>
-    <label class="chk"><input type="checkbox" id="clDyn"> Quiet parts softer, loud parts harder</label>
   </div>
   <div class="card" id="clLamp">
     <h2>Lamp microphone</h2>
@@ -618,6 +624,7 @@ function wdRestore(){
 
 /* ---------- club ---------- */
 S.cl=Object.assign({src:'clock',look:'white',bpm:130,sub:2,len:70,sens:55,band:'bass',auto:true,dyn:true,ref:-30,a:'#ffffff',b:'#ff0000',eq:0,ls:60,alt:false},S.cl||{});
+if(!S.cl.v2){S.cl.v2=1;S.cl.band='level'}
 const C=S.cl,PUR=[150,0,255],LIME=[120,255,0],BLUE=[0,40,255],BLK=[0,0,0],JUMP=[RED,BLUE,WHT,PUR,[0,255,80],[255,0,120]];
 // hit(k,i): colour of flash number k on lamp i. bg: between flashes. end: cut = hard off, fade = dies away, hold = stays until the next hit
 const LOOKS={
@@ -634,6 +641,7 @@ const LOOKS={
   mine: {n:'My strobe',pal:null,hit:k=>hex2rgb(k%2?C.b:C.a)},
 };
 const MAXHZ=9.4;                                    // Bluetooth cannot deliver clean on/off pairs faster than this
+const gainOf=()=>Math.max(0,Math.min(100,Math.round((-5-C.ref)/.55)));   // loudness slider: 0 = only very loud sound, 100 = a whisper
 let club=null,micLook=false,au=null;
 const EQ=['Energy','Rhythm','Spectrum','Rolling','Energy 2','Rhythm 2','Spectrum 2','Rolling 2'];
 const lookCss=l=>{const p=l.pal||[hex2rgb(C.a),hex2rgb(C.b)],n=p.length;return`linear-gradient(90deg,${p.map((c,i)=>`rgb(${c}) ${i*100/n}% ${(i+1)*100/n}%`).join(',')})`};
@@ -652,23 +660,26 @@ function hear(now,dt){
   if(C.auto){
     if(db>C.ref){C.ref+=(db-C.ref)*Math.min(1,dt*6);a.pk=now}
     else if(db>C.ref-3)a.pk=now;
-    else if(now-a.pk>8)C.ref=Math.max(-50,C.ref-dt);
+    else if(now-a.pk>8)C.ref=Math.max(-50,C.ref-dt*(C.band==='level'?3:1));
   }
   a.env=Math.max(db,(a.env==null?db:a.env)-dt*14);   // holds each peak between beats, so loudness is the kicks and not the gaps
   const n=Math.max(0,Math.min(1,1-(C.ref-a.env)/20)); // 1 = as loud as this music gets
   a.n=n;a.en+=(n-a.en)*Math.min(1,dt/(n>a.en?.5:1.2));
+  const lv=Math.max(0,Math.min(1,1-(C.ref-db)/20));a.lv=Math.max(lv,(a.lv||0)-dt*4);   // live level: instant up, quarter second down
   const thr=9-C.sens*.075;                          // dB above the last second: 9 (deaf) … 1.5 (nervous)
   let hit=false;
   for(const[k,lo,hi]of[['bass',40,170],['mid',250,2000],['high',3000,9000]]){
     const v=band(lo,hi),h=a.h[k];
     const avg=h.length?h.reduce((x,y)=>x+y,0)/h.length:v;
-    if((C.band==='all'||C.band===k)&&h.length>12&&v>avg+thr&&v>h[h.length-1]+.8)hit=true;
+    if((C.band==='all'||C.band==='level'||C.band===k)&&h.length>12&&v>avg+thr&&v>h[h.length-1]+.8)hit=true;
     h.push(v);if(h.length>45)h.shift();
   }
-  if(hit&&db>-62&&db>C.ref-34&&now-club.th>.19){fire(now,C.dyn?.3+.7*Math.min(1,a.en*1.25):1);club.echo=C.dyn&&a.en>.72;a.beats++}
+  if(C.band==='level'){club.echo=false;if(club.k<0||(hit&&lv>.25&&now-club.th>.19))fire(now,1)}   // hits only change the colour here
+  else if(hit&&db>Math.min(-62,C.ref-20)&&db>C.ref-34&&now-club.th>.19){fire(now,C.dyn?.3+.7*Math.min(1,a.en*1.25):1);club.echo=C.dyn&&a.en>.72;a.beats++}
   else if(club.echo&&now-club.th>=.13){club.echo=false;fire(now,1)}   // loud passage: every hit becomes a double flash
-  if(now-a.ui>.1){a.ui=now;$('clMeter').firstChild.style.width=(n*100).toFixed(0)+'%';
-    $('clHear').textContent=a.env<-62?'Listening… too quiet to react':a.en<.4?'Quiet part · soft':a.en<.72?'Medium':'Loud part · full power'}
+  if(now-a.ui>.1){a.ui=now;$('clMeter').firstChild.style.width=((C.band==='level'?a.lv:n)*100).toFixed(0)+'%';
+    if(C.auto){$('clGain').value=gainOf();$('clGainV').textContent=gainOf()}
+    $('clHear').textContent=C.band==='level'?(a.lv<.05?'Listening… nothing loud enough. Swipe loudness right.':a.lv>.97?'Loud':'Hearing you'):a.env<-62?'Listening… too quiet to react':a.en<.4?'Quiet part · soft':a.en<.72?'Medium':'Loud part · full power'}
 }
 function fire(now,amp){club.k++;club.th=now;club.amp=amp}
 function clubTick(){
@@ -686,7 +697,8 @@ function clubTick(){
   for(let i=0;i<Math.max(2,L.length);i++){
     let c=bg;
     if(club.k>=0){const h=lk.hit(club.k,i).map(x=>x*club.amp);
-      if(end==='hold')c=C.src==='music'&&age>1.2?h.map(x=>x*Math.max(0,1-(age-1.2))):h;
+      if(C.src==='music'&&C.band==='level'){const v=au&&au.lv>.04?Math.pow(au.lv,1.5):0;c=h.map((x,j)=>Math.max(bg[j],x*v))}
+      else if(end==='hold')c=C.src==='music'&&age>1.2?h.map(x=>x*Math.max(0,1-(age-1.2))):h;
       else if(end==='fade'){const q=Math.round(12*Math.exp(-Math.max(0,age-.05)/(on*3)))/12;c=h.map((x,j)=>Math.max(bg[j],x*q))}
       else if(age<on)c=h}
     c=c.map(x=>Math.round(Math.max(0,Math.min(255,x))/5)*5);
@@ -713,7 +725,7 @@ async function openMic(){
   }catch(e){if(au===a)closeMic();else try{a.ctx.close()}catch(_){};micFail(errMsg(e));return false}
 }
 function closeMic(){const a=au;au=null;if(!a)return;try{a.st&&a.st.getTracks().forEach(t=>t.stop());a.ctx&&a.ctx.close()}catch(e){}}
-function micFail(m){log('microphone: '+m);$('clHear').textContent='No microphone: allow it for this browser in your phone settings, or use Lamp mic instead.'}
+function micFail(m){log('microphone: '+m);$('clHear').textContent='No microphone ('+m+'). On iPhone: Settings › Apps › Bluefy › Microphone on, then reopen Bluefy. Or use Lamp mic.'}
 async function startClub(){
   stopLive();ensureOn();look={type:'live'};
   const me=club={t:performance.now()/1000,th:-9,k:-1,lk:-1,ph:0,amp:1,pv:[]};L.forEach(l=>l.cl=null);
@@ -730,11 +742,11 @@ function lampMic(){
 }
 function stopClub(){
   if(micLook){micLook=false;send('m',fr().micOn&&fr().micOn(0))}
-  club=null;closeMic();save();$('clMeter').firstChild.style.width='0';$('clHear').textContent='Not listening. Tap a look to start.';
+  club=null;closeMic();save();$('clMeter').firstChild.style.width='0';$('clHear').textContent='Not listening.';
   [...$('clStage').children].forEach(x=>x.style.background='');drawClub();
 }
 const HINT={clock:'Steady flashes at a tempo you set. Keep Bluefy open.',
-  music:'Your phone listens and flashes the lamps on the beat. Play the music from another device and keep the phone near the speaker.',
+  music:'Your phone listens to the room and the lamps follow: music, voices, claps. Keep Bluefy open.',
   lamp:'Each lamp listens by itself, so the phone can sleep. Tap a mode below.'};
 function drawClub(){
   const run=!!club||micLook,seg=(id,k,v)=>[...$(id).children].forEach(b=>b.classList.toggle('on',b.dataset[k]===String(v)));
@@ -745,6 +757,9 @@ function drawClub(){
   $('clMine').style.display=C.look==='mine'?'':'none';
   for(const[id,v,u]of[['clLen',C.len,' ms'],['clBpm',C.bpm,''],['clSens',C.sens,''],['clLs',C.ls,'']]){$(id).value=v;$(id+'V').textContent=v+u}
   $('clA').value=C.a;$('clB').value=C.b;$('clAuto').checked=C.auto;$('clDyn').checked=C.dyn;$('clAlt').checked=C.alt;
+  $('clGain').value=gainOf();$('clGainV').textContent=gainOf();$('clBeatOpts').hidden=C.band==='level';
+  $('clListen').classList.toggle('on',!!club);$('clListen').textContent=club?'Listening · tap to stop':'Start listening';
+  $('clLen').disabled=C.src==='music'&&C.band==='level';
   const e=effSub();$('clRate').textContent=(C.bpm/60*e).toFixed(1)+' flashes a second'+(e<C.sub?`. Bluetooth cannot keep up with ${C.sub} per beat at this tempo, so it runs ${e}.`:'');
 }
 const tapOf=(id,k,f)=>$(id).addEventListener('click',e=>{const b=e.target.closest(`[data-${k}]`);if(b){f(b.dataset[k]);drawClub();save()}});
@@ -753,7 +768,8 @@ tapOf('clubLooks','k',v=>{C.look=v;if(!club)startClub()});
 tapOf('clSub','v',v=>{C.sub=+v;if(club)club.lk=-1});
 tapOf('clBand','v',v=>{C.band=v});
 tapOf('clEq','e',v=>{C.eq=+v;lampMic()});
-$('clStop').onclick=()=>setColor();
+$('clStop').onclick=()=>setColor();$('clListen').onclick=()=>club?setColor():startClub();
+$('clGain').oninput=e=>{C.auto=false;$('clAuto').checked=false;C.ref=-5-.55*e.target.value;$('clGainV').textContent=e.target.value;save()};
 for(const[id,k]of[['clLen','len'],['clBpm','bpm'],['clSens','sens'],['clLs','ls']])$(id).oninput=e=>{C[k]=+e.target.value;if(k==='ls'&&micLook)send('ms',fr().micSens(C.ls));drawClub();save()};
 for(const[id,k]of[['clA','a'],['clB','b']])$(id).oninput=e=>{C[k]=e.target.value;drawClub();save()};
 for(const[id,k]of[['clAuto','auto'],['clDyn','dyn'],['clAlt','alt']])$(id).onchange=e=>{C[k]=e.target.checked;save()};

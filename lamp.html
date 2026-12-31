@@ -224,7 +224,8 @@ header .row{gap:6px}header .row>button{flex:none;padding:0 11px;min-width:44px}
   <div class="card" id="clLookCard">
     <h2>Look</h2>
     <div class="grid" id="clubLooks"></div>
-    <div id="clMine" class="row" style="margin-top:10px"><input type="color" id="clA" aria-label="My strobe, first colour"><input type="color" id="clB" aria-label="My strobe, second colour"></div>
+    <div id="clMine" class="row" style="margin-top:10px"><input type="color" id="clA" aria-label="First colour"><input type="color" id="clB" aria-label="Second colour"></div>
+    <p class="small" id="clMineT" style="margin-top:6px">Tap a box to change its colour. Flashes alternate between the two; set both the same for one colour.</p>
     <label>Flash length <span class="val" id="clLenV"></span></label>
     <input type="range" id="clLen" min="50" max="250" step="10">
     <p class="small" style="margin-top:8px">Fast flashing can trigger seizures in people with photosensitive epilepsy. Check with guests first.</p>
@@ -623,7 +624,7 @@ function wdRestore(){
 }
 
 /* ---------- club ---------- */
-S.cl=Object.assign({src:'clock',look:'white',bpm:130,sub:2,len:70,sens:55,band:'bass',auto:true,dyn:true,ref:-30,a:'#ffffff',b:'#ff0000',eq:0,ls:60,alt:false},S.cl||{});
+S.cl=Object.assign({src:'clock',look:'white',bpm:130,sub:2,len:70,sens:55,band:'bass',auto:true,dyn:true,ref:-30,a:'#ffffff',b:'#ff0000',pa:'#ff0000',pb:'#9600ff',eq:0,ls:60,alt:false},S.cl||{});
 if(!S.cl.v2){S.cl.v2=1;S.cl.band='level'}
 const C=S.cl,PUR=[150,0,255],LIME=[120,255,0],BLUE=[0,40,255],BLK=[0,0,0],JUMP=[RED,BLUE,WHT,PUR,[0,255,80],[255,0,120]];
 // hit(k,i): colour of flash number k on lamp i. bg: between flashes. end: cut = hard off, fade = dies away, hold = stays until the next hit
@@ -638,13 +639,14 @@ const LOOKS={
   ice:  {n:'Blue, white hits',pal:[BLUE,WHT],hit:()=>WHT,bg:[0,12,80]},
   acid: {n:'Acid',pal:[LIME,PUR],hit:(k,i)=>(k+i)%2?PUR:LIME},
   jump: {n:'Colour jump',pal:JUMP,hit:(k,i)=>JUMP[(k+i*2)%6],end:'hold'},
-  mine: {n:'My strobe',pal:null,hit:k=>hex2rgb(k%2?C.b:C.a)},
+  mine: {n:'My strobe',own:['a','b'],hit:k=>hex2rgb(k%2?C.b:C.a)},
+  minep:{n:'My pulse',own:['pa','pb'],hit:k=>hex2rgb(k%2?C.pb:C.pa),end:'fade'},
 };
 const MAXHZ=9.4;                                    // Bluetooth cannot deliver clean on/off pairs faster than this
 const gainOf=()=>Math.max(0,Math.min(100,Math.round((-5-C.ref)/.55)));   // loudness slider: 0 = only very loud sound, 100 = a whisper
 let club=null,micLook=false,au=null;
 const EQ=['Energy','Rhythm','Spectrum','Rolling','Energy 2','Rhythm 2','Spectrum 2','Rolling 2'];
-const lookCss=l=>{const p=l.pal||[hex2rgb(C.a),hex2rgb(C.b)],n=p.length;return`linear-gradient(90deg,${p.map((c,i)=>`rgb(${c}) ${i*100/n}% ${(i+1)*100/n}%`).join(',')})`};
+const lookCss=l=>{const p=l.pal||l.own.map(k=>hex2rgb(C[k])),n=p.length;return`linear-gradient(90deg,${p.map((c,i)=>`rgb(${c}) ${i*100/n}% ${(i+1)*100/n}%`).join(',')})`};
 $('clubLooks').innerHTML=Object.entries(LOOKS).map(([k,v])=>`<button data-k="${k}"><i></i>${v.n}</button>`).join('');
 $('clEq').innerHTML=EQ.map((n,i)=>`<button data-e="${i}">${n}</button>`).join('');
 
@@ -754,9 +756,9 @@ function drawClub(){
   [...$('clubLooks').children].forEach(b=>b.firstChild.style.setProperty('--g',lookCss(LOOKS[b.dataset.k])));
   $('clHint').textContent=HINT[C.src];$('clStop').hidden=!run;$('clStage').hidden=C.src==='lamp';$('clStage').style.display=C.src==='lamp'?'none':'';
   $('clLookCard').hidden=C.src==='lamp';$('clClock').hidden=C.src!=='clock';$('clMusic').hidden=C.src!=='music';$('clLamp').hidden=C.src!=='lamp';
-  $('clMine').style.display=C.look==='mine'?'':'none';
+  const own=(LOOKS[C.look]||{}).own;$('clMine').style.display=$('clMineT').style.display=own?'':'none';
   for(const[id,v,u]of[['clLen',C.len,' ms'],['clBpm',C.bpm,''],['clSens',C.sens,''],['clLs',C.ls,'']]){$(id).value=v;$(id+'V').textContent=v+u}
-  $('clA').value=C.a;$('clB').value=C.b;$('clAuto').checked=C.auto;$('clDyn').checked=C.dyn;$('clAlt').checked=C.alt;
+  if(own){$('clA').value=C[own[0]];$('clB').value=C[own[1]]}$('clAuto').checked=C.auto;$('clDyn').checked=C.dyn;$('clAlt').checked=C.alt;
   $('clGain').value=gainOf();$('clGainV').textContent=gainOf();$('clBeatOpts').hidden=C.band==='level';
   $('clListen').classList.toggle('on',!!club);$('clListen').textContent=club?'Listening · tap to stop':'Start listening';
   $('clLen').disabled=C.src==='music'&&C.band==='level';
@@ -771,7 +773,7 @@ tapOf('clEq','e',v=>{C.eq=+v;lampMic()});
 $('clStop').onclick=()=>setColor();$('clListen').onclick=()=>club?setColor():startClub();
 $('clGain').oninput=e=>{C.auto=false;$('clAuto').checked=false;C.ref=-5-.55*e.target.value;$('clGainV').textContent=e.target.value;save()};
 for(const[id,k]of[['clLen','len'],['clBpm','bpm'],['clSens','sens'],['clLs','ls']])$(id).oninput=e=>{C[k]=+e.target.value;if(k==='ls'&&micLook)send('ms',fr().micSens(C.ls));drawClub();save()};
-for(const[id,k]of[['clA','a'],['clB','b']])$(id).oninput=e=>{C[k]=e.target.value;drawClub();save()};
+for(const[id,n]of[['clA',0],['clB',1]])$(id).oninput=e=>{const o=(LOOKS[C.look]||{}).own;if(!o)return;C[o[n]]=e.target.value;drawClub();save()};
 for(const[id,k]of[['clAuto','auto'],['clDyn','dyn'],['clAlt','alt']])$(id).onchange=e=>{C[k]=e.target.checked;save()};
 let taps=[];
 $('clTap').addEventListener('pointerdown',()=>{const n=performance.now()/1000;if(taps.length&&n-taps[taps.length-1]>2)taps=[];taps.push(n);if(taps.length>9)taps.shift();
